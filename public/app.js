@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "12";
+const VERSION = "39";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -25,24 +25,91 @@ const saveS = () => store.set("settings", S);
 
 // ================================================================== look («Оформление»)
 
-const LOOK_DEFAULT = { accent: "mono", bg: "black", contrast: "normal", font: "system", shape: "soft", cover: "round", spin: true, plbg: "glass", vizStyle: "bars", vizAmt: 1, motion: "full" };
+const LOOK_DEFAULT = { accent: "mono", bg: "black", contrast: "normal", font: "system", shape: "soft", cover: "round", spin: true, plbg: "glass", vizStyle: "silk", vizAmt: 1, motion: "full", theme: "paper", glass: true, stars: true };
 S.look = Object.assign({}, LOOK_DEFAULT, S.look || {});
-const ACCENTS = [["mono", "Белый", "#f2f2f2"], ["cover", "По обложке", null], ["lime", "Лайм", "#c8f53c"], ["coral", "Коралл", "#ff6a55"], ["lilac", "Сирень", "#b38cff"],
-  ["mint", "Мята", "#45e0b0"], ["amber", "Янтарь", "#ffb43d"], ["sky", "Небо", "#58b2ff"], ["pink", "Розовый", "#ff5ca8"], ["red", "Красный", "#ff3b3b"]];
+// v24 (HUM 2.7 look): once, move everyone to the «Шёлк» visualizer and the «Бумага» theme like the Android app
+if (!S.look.v24) { S.look.vizStyle = "silk"; S.look.theme = "paper"; S.look.glass = true; S.look.v24 = true; }
+
+// ---- «Колода» data (declared early: the home is drawn while the app starts)
+const STATIONS = [
+  { id: "wave", t: "Мой эфир", d: "Бесконечный поток под твой вкус: знакомое вперемешку с новым.", k: "ЭФИР", tp: "ЯНДЕКС", mix: null, bg: "#2A1570", a: "#8F78FF", b: "#FF5FA2" },
+  { id: "calm", t: "Спокойное", d: "Тихо, мягко, без резких поворотов. Подходит для вечера и работы.", k: "НАСТРОЕНИЕ", tp: "НЕСПЕШНО", mix: "calm", bg: "#0E3B57", a: "#5BD6FF", b: "#9C8CFF" },
+  { id: "active", t: "Бодрое", d: "Разгон для утра, дороги и спорта. Громко и быстро.", k: "НАСТРОЕНИЕ", tp: "ДРАЙВ", mix: "active", bg: "#C2410C", a: "#FFB347", b: "#FF3D6E" },
+  { id: "fun", t: "Весёлое", d: "Чтобы хотелось двигаться и подпевать.", k: "НАСТРОЕНИЕ", tp: "ЛЕГКО", mix: "fun", bg: "#9A6B00", a: "#FFE45C", b: "#FF8A3D" },
+  { id: "sad", t: "Грустное", d: "Когда хочется помолчать и подумать.", k: "НАСТРОЕНИЕ", tp: "ТИХО", mix: "sad", bg: "#20286B", a: "#7C8CFF", b: "#4FB3FF" },
+  { id: "fav", t: "Любимое", d: "Твои лайки и всё, что на них похоже.", k: "МИКС", tp: "ТВОЁ", mix: "favorite", bg: "#7A1235", a: "#FF5F8F", b: "#FFB86B" },
+  { id: "new", t: "Новое", d: "То, чего ты ещё не слышал, но точно зайдёт.", k: "МИКС", tp: "ОТКРЫТИЯ", mix: "discover", bg: "#1F6B5A", a: "#45E0B0", b: "#C8F53C" },
+  { id: "hits", t: "Хиты", d: "Самое популярное прямо сейчас.", k: "МИКС", tp: "ТОП", mix: "popular", bg: "#8E1F5C", a: "#FF5CA8", b: "#FFB43D" },
+  { id: "focus", t: "Фокус", d: "Ровный фон без слов, чтобы не отвлекаться.", k: "МИКС", tp: "БЕЗ СЛОВ", mix: "focus", bg: "#08302C", a: "#2DE0C8", b: "#7CF5E0" },
+  { id: "party", t: "Вечеринка", d: "Весело и громко, для компании.", k: "МИКС", tp: "ГРОМКО", mix: "party", bg: "#3D1A6E", a: "#FF3CAC", b: "#2B86C5" },
+  { id: "road", t: "В дорогу", d: "Любимое с энергией — для машины и наушников.", k: "МИКС", tp: "ДРАЙВ", mix: "drive", bg: "#5A2A0C", a: "#FFB347", b: "#FF6A3D" },
+  { id: "evening", t: "Тихий вечер", d: "Любимое, но спокойнее.", k: "МИКС", tp: "НЕСПЕШНО", mix: "evening", bg: "#4A2508", a: "#FFCF7A", b: "#B8661B" },
+  { id: "rain", t: "Под дождь", d: "Грустное и новое, для серого дня.", k: "МИКС", tp: "ТИХО", mix: "rain", bg: "#0B1A33", a: "#9FD3FF", b: "#1D4E89" },
+  { id: "ru", t: "Русское", d: "Только на русском.", k: "МИКС", tp: "ЯЗЫК", mix: "ru", bg: "#1D3F8F", a: "#E8ECF5", b: "#E5383B" },
+  { id: "foreign", t: "Иностранное", d: "Всё, кроме русского.", k: "МИКС", tp: "ЯЗЫК", mix: "foreign", bg: "#0A2F5C", a: "#7FD1FF", b: "#1F5FA8" },
+  { id: "dig", t: "Раскопки", d: "Редкое и иностранное для тех, кто ищет.", k: "МИКС", tp: "ОТКРЫТИЯ", mix: "dig", bg: "#12331C", a: "#C8F53C", b: "#1F6B3A" },
+];
+const DECK = Object.assign({ order: [], on: ["wave", "calm", "active", "fun", "sad", "fav", "new", "focus"], i: 0 }, store.get("deck", {}));
+DECK.order = [...DECK.order.filter(id => STATIONS.some(s => s.id === id)), ...STATIONS.map(s => s.id).filter(id => !DECK.order.includes(id))];
+const saveDeck = () => store.set("deck", DECK);
+const deckList = () => DECK.order.filter(id => DECK.on.includes(id)).map(id => STATIONS.find(s => s.id === id)).filter(Boolean);
+const stPlaying = s => s.mix ? P.ctx === "mix" && P.mix === s.mix : P.ctx === "mywave" && P.ctxSrc === "ya";
+function playStation(s) {
+  unlock();
+  if (stPlaying(s) && cur()) toggle();
+  else if (s.mix) playMix(s.mix); else playMyWave("ya");
+}
+
+// where a card sits at each depth of the stack (0 on top, 1 and 2 peeking out tilted, 3 hidden underneath)
+const DK_ROT = [0, -4, 6, 0], DK_TX = [0, -14, 18, 0], DK_TY = [0, 2, 8, 12], DK_SC = [1, .92, .9, .86], DK_AL = [1, .75, .55, 0], DK_VEIL = [0, 1, 1, 1];
+const dkTab = (t, d) => { d = Math.max(0, Math.min(3, d)); const i = Math.min(2, Math.floor(d)), f = d - i; return t[i] + (t[i + 1] - t[i]) * f; };
+const DK = { dx: 0, dy: 0, w: 0, h: 0, W: 0, raf: 0, anim: null, cards: {} };
+
+const easeLin = p => p;
+const easeSpring = p => 1 - Math.exp(-6.5 * p) * Math.cos(9 * p);   // settles with a small, soft overshoot
+const easeOut = p => 1 - Math.pow(1 - p, 3);
+
+// v31: the accent is one of three — black/white (by the theme), the colour of the platform that plays
+// (Яндекс yellow, SoundCloud orange, ВК blue) or the colour of the mood (the station on the deck / playing)
+const ACCENTS = [["mono", "Ч/Б", null], ["platform", "Платформа", null], ["mood", "Настроение", null]];
+const PLATFORM_C = { ya: "#FFCC00", sc: "#FF5500", vk: "#2787F5" };
+if (!S.look.v31) { if (!ACCENTS.some(a => a[0] === S.look.accent)) S.look.accent = "mono"; S.look.v31 = true; }
 const BGS = [["black", "Чёрный", "#000"], ["graphite", "Графит", "#1b1b1f"], ["midnight", "Полночь", "#0d1322"], ["warm", "Тёплый", "#19140f"], ["forest", "Лес", "#0e1812"], ["cover", "По обложке", null]];
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const lum = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 // the colour the visualizer and the UI accent use right now
-const accentRgb = () => { const a = ACCENTS.find(x => x[0] === S.look.accent); return a?.[2] ? hexRgb(a[2]) : null; };
+function accentNow() {
+  const L = S.look;
+  try {
+    if (L.accent === "platform") return hexRgb(PLATFORM_C[cur()?.src || S.source] || PLATFORM_C.ya);
+    if (L.accent === "mood") { const s = (cur() && STATIONS.find(st => stPlaying(st))) || deckList()[DECK.i] || STATIONS[0]; return hexRgb(s.a); }
+  } catch {}
+  return L.theme === "paper" ? [23, 20, 31] : [242, 242, 242];
+}
+const accentRgb = () => S.look.accent === "mono" ? null : accentNow();
+// repaints only the accent (cheap): the track or the top card changed
+function paintAccent() {
+  const root = document.documentElement, ac = accentNow(), k = ac.join(",");
+  root.dataset.accent = S.look.accent;
+  if (paintAccent.k === k) return;
+  paintAccent.k = k;
+  root.style.setProperty("--ac", `rgb(${k})`);
+  root.style.setProperty("--on-ac", lum(ac) > 0.5 ? "#000" : "#fff");
+}
 
 function applyLook() {
   const L = S.look, root = document.documentElement;
   root.dataset.bg = L.bg; root.dataset.contrast = L.contrast; root.dataset.font = L.font; root.dataset.shape = L.shape;
   root.dataset.plbg = L.plbg; root.dataset.motion = L.motion;
+  document.body.classList.toggle("paper", L.theme === "paper");
+  // the page under the app shows through the home-indicator strip on iPhone: paint it in the theme too
+  root.style.background = document.body.style.background = L.theme === "paper" ? "#ECE8E1" : "#05040a"; frame.under = null;
+  document.body.classList.toggle("noglass", L.glass === false);
+  document.body.classList.toggle("nostars", L.stars === false);
   const coverRgb = (typeof viz !== "undefined" ? viz.target : [200, 200, 200]).map(Math.round);
-  const ac = L.accent === "cover" ? coverRgb : accentRgb() || [242, 242, 242];
-  root.style.setProperty("--ac", `rgb(${ac.join(",")})`);
-  root.style.setProperty("--on-ac", lum(ac) > 0.5 ? "#000" : "#fff");
+  // «По вайбу»: the light, pastel side of the nebula now on screen (deep space → lavender, aurora → mint…)
+  const VIBE = { space: [196, 178, 255], aurora: [134, 236, 208], nova: [255, 176, 138], ice: [159, 208, 255] };
+  paintAccent.k = null; paintAccent();
   root.style.setProperty("--cover-r", L.cover === "square" ? "18px" : "50%");
   if (L.bg === "cover") {
     const m = (k, add) => `rgb(${coverRgb.map(v => Math.round(v * k + add)).join(",")})`;
@@ -51,6 +118,7 @@ function applyLook() {
   } else for (const k of ["--bg", "--panel", "--chip", "--mode", "--line"]) root.style.removeProperty(k);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = getComputedStyle(root).getPropertyValue("--bg").trim() || "#000";
+  if (meta && L.theme === "paper") meta.content = "#ECE8E1";
 }
 
 const b64url = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
@@ -73,6 +141,7 @@ if (!tokens || (!tokens.ya && !tokens.sc)) tokens = cookieTokens() || tokens || 
 if (tokens.ya || tokens.sc) saveTokens();
 navigator.storage?.persist?.().catch(() => {});
 
+const isAndroid = /Android/i.test(navigator.userAgent);
 const isStandalone = () => navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 
 // iPhone home-screen apps can get a viewport one status bar shorter than the screen that still starts at
@@ -93,6 +162,16 @@ function fixViewport() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   vp.gap = ios && isStandalone() ? Math.max(0, vp.H - innerHeight) : 0;
   for (const k of ["--app-h", "--gap", "--safe-t", "--safe-b"]) root.style.removeProperty(k);
+  // v29: a SOLID status bar. With the see-through one iOS puts the home-screen app's window at the very top but
+  // a status bar too short, so the bottom was a dead strip and everything sat high. With a solid bar the window
+  // starts under the clock and reaches the screen's bottom edge: nothing to pad at the top, only the home indicator.
+  const solidMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.content !== "black-translucent";
+  root.classList.toggle("solidbar", ios && isStandalone() && solidMeta && vp.st === 0);
+  if (root.classList.contains("solidbar")) {
+    root.style.setProperty("--safe-t", "4px");
+    root.style.setProperty("--safe-b", Math.max(vp.sb, 18) + "px");
+    return;
+  }
   if (vp.gap > 8) {
     root.style.setProperty("--safe-t", Math.max(vp.st, vp.gap) + "px");
     root.style.setProperty("--safe-b", "0px");
@@ -182,6 +261,7 @@ async function api(path, { method = "GET", body, headers = {} } = {}) {
   const h = { ...headers };
   if (tokens.ya) h["x-ya-token"] = tokens.ya;
   if (tokens.sc) h["x-sc-token"] = tokens.sc;
+  if (tokens.vk) h["x-vk-token"] = tokens.vk;
   const r = await fetch(path, { method, headers: h, body });
   const t = await r.text();
   let j = null;
@@ -197,6 +277,16 @@ const ya = (p, o) => api("/api/ya/" + p, o).then(j => j?.result);
 const yaPost = (p, form) => ya(p, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form).toString() });
 const yaJson = (p, obj) => ya(p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(obj) });
 const sc = (p, o) => api("/api/sc/" + p.replace(/^https:\/\/api-v2\.soundcloud\.com\//, ""), o);
+// VK answers 200 even for errors, with { error: { error_code, error_msg } }
+async function vk(method, params = {}) {
+  const j = await api(`/api/vk/${method}?` + new URLSearchParams(params));
+  if (j?.error) { const e = new Error(j.error.error_msg || "ошибка ВК"); e.status = j.error.error_code === 5 ? 401 : 400; e.code = j.error.error_code; throw e; }
+  return j?.response;
+}
+
+// names and short tags per service
+const SRC_NAME = { ya: "Яндекс", sc: "SoundCloud", vk: "ВК Музыка" };
+const SRC_TAG = { ya: "ЯМ", sc: "SC", vk: "ВК" };
 
 // ================================================================== tracks
 
@@ -218,7 +308,8 @@ function yaTrack(n) {
     big: cv ? "https://" + cv.replace("%%", "600x600") : null,
     tiny: cv ? "https://" + cv.replace("%%", "50x50") : null,
     genre: al?.genre ? (YA_GENRES[al.genre] || al.genre) : null, year: al?.year || null,
-    synced: !!li.hasAvailableSyncLyrics, hasLyrics: !!(li.hasAvailableSyncLyrics || li.hasAvailableTextLyrics),
+    synced: n.lyricsInfo ? !!li.hasAvailableSyncLyrics : true,
+    hasLyrics: n.lyricsInfo ? !!(li.hasAvailableSyncLyrics || li.hasAvailableTextLyrics) : true,
   };
 }
 
@@ -242,29 +333,45 @@ function scTrack(n) {
   };
 }
 
+function vkTrack(n) {
+  if (!n || n.id == null || n.owner_id == null) return null;
+  const th = n.album?.thumb || {};
+  return {
+    src: "vk", id: `${n.owner_id}_${n.id}`, key: `vk:${n.owner_id}_${n.id}`, owner: n.owner_id, aid: n.id, accessKey: n.access_key || "",
+    title: (n.title || "Без названия") + (n.subtitle ? ` (${n.subtitle})` : ""),
+    artist: n.artist || "—", album: n.album?.title, dur: (n.duration || 0) * 1000,
+    cover: th.photo_300 || th.photo_270 || null, big: th.photo_600 || th.photo_1200 || th.photo_300 || null, tiny: th.photo_68 || th.photo_135 || null,
+    genre: null, year: n.date ? new Date(n.date * 1000).getFullYear() : null,
+    url: n.url || "", urlAt: Date.now(), likedAt: (n.date || 0) * 1000, hasLyrics: false,
+  };
+}
+
 // ================================================================== library
 
 const acc = { ya: null, sc: null };
 const lib = { liked: [], keys: new Set(), loading: false, activities: [] };
 const has = s => !!acc[s];
 
+addEventListener("online", () => { if (lib.offline) { toast("Сеть появилась"); connect(); } });
+addEventListener("offline", () => toast("Нет сети — играют треки, сохранённые на телефоне"));
 async function connect() {
   const cached = store.get("acc", {});
-  for (const s of ["ya", "sc"]) acc[s] = tokens[s] ? (acc[s] || cached[s] || null) : null;
+  for (const s of ["ya", "sc", "vk"]) acc[s] = tokens[s] ? (acc[s] || cached[s] || null) : null;
   renderAll();
   const check = async (s, fn, name) => {
     if (!tokens[s]) return;
     try { acc[s] = await fn(); }
     catch (e) {
       if (e.status === 401 || e.status === 403) { acc[s] = null; toast(`${name}: вход устарел, подключите заново`); }
-      else if (!acc[s]) toast(`${name}: нет связи, попробую позже`);
+      else if (!acc[s] && navigator.onLine) toast(`${name}: нет связи, попробую позже`);
     }
   };
   await Promise.all([
     check("ya", async () => { const r = await ya("account/status"); return { uid: r.account.uid, name: r.account.displayName || r.account.login }; }, "Яндекс"),
     check("sc", async () => { const me = await sc("me"); return { id: me.id, name: me.username }; }, "SoundCloud"),
+    check("vk", async () => { const [u] = await vk("users.get"); return { id: u.id, name: `${u.first_name} ${u.last_name}` }; }, "ВК"),
   ]);
-  store.set("acc", { ya: acc.ya, sc: acc.sc });
+  store.set("acc", { ya: acc.ya, sc: acc.sc, vk: acc.vk });
   renderAll();
   loadActivities();
   await loadLikes();
@@ -283,7 +390,7 @@ async function loadLikes() {
       const res = await yaPost("tracks", { "track-ids": ids.slice(i, i + 250).join(","), "with-positions": "false" });
       for (const n of res || []) { const t = yaTrack(n); if (t) { t.likedAt = stamps.get(t.key.slice(3)) || 0; all.push(t); } }
     }
-  })().catch(() => toast("Яндекс: лайки не загрузились")));
+  })().catch(() => navigator.onLine && toast("Яндекс: лайки не загрузились")));
   if (acc.sc) jobs.push((async () => {
     let next = `users/${acc.sc.id}/track_likes?limit=200&linked_partitioning=1`;
     for (let page = 0; page < 15 && next; page++) {
@@ -291,8 +398,24 @@ async function loadLikes() {
       for (const it of r.collection || []) { const t = scTrack(it.track); if (t) { t.likedAt = Date.parse(it.created_at) || 0; all.push(t); } }
       next = r.next_href || null;
     }
-  })().catch(() => toast("SoundCloud: лайки не загрузились")));
+  })().catch(() => navigator.onLine && toast("SoundCloud: лайки не загрузились")));
+  if (acc.vk) jobs.push((async () => {
+    // «Моя музыка» is VK's likes; newest first, a few thousand at most
+    for (let off = 0; off < 3000; off += 1000) {
+      const r = await vk("audio.get", { owner_id: acc.vk.id, count: 1000, offset: off });
+      const items = r?.items || [];
+      items.forEach((n, i) => { const t = vkTrack(n); if (t) { t.likedAt = t.likedAt || Date.now() - (off + i) * 1000; all.push(t); } });
+      if (items.length < 1000) break;
+    }
+  })().catch(e => toast("ВК: музыка не загрузилась — " + e.message)));
   await Promise.all(jobs);
+  // nothing came back (no network): show what is saved on the phone
+  if (!all.length && OFF.keys.size && (!navigator.onLine || jobs.length)) {
+    lib.liked = await offTracks(); lib.keys = new Set(lib.liked.map(t => t.key)); lib.offline = true; lib.loading = false;
+    renderLikesList(true); renderRecent();
+    return;
+  }
+  lib.offline = false;
   all.sort((a, b) => b.likedAt - a.likedAt);
   lib.liked = []; lib.keys.clear();
   for (const t of all) if (!lib.keys.has(t.key)) { lib.keys.add(t.key); lib.liked.push(t); }
@@ -320,12 +443,18 @@ async function toggleLike(t) {
   applyLike(t, liked);
   try {
     if (t.src === "ya") await yaPost(`users/${acc.ya.uid}/likes/tracks/${liked ? "add-multiple" : "remove"}`, { "track-ids": t.id });
+    else if (t.src === "vk") {
+      if (liked) await vk("audio.add", { owner_id: t.owner, audio_id: t.aid, access_key: t.accessKey });
+      else if (t.owner === acc.vk.id) await vk("audio.delete", { owner_id: t.owner, audio_id: t.aid });
+      else throw new Error("not mine");
+    }
     else await sc(`users/${acc.sc.id}/track_likes/${t.id}`, { method: liked ? "PUT" : "DELETE" });
   } catch { applyLike(t, !liked); toast("Не удалось изменить лайк"); }
 }
 
 // only the hearts change in place; the long likes list is redrawn later, not on every tap
 function applyLike(t, liked) {
+  if (liked) offQueue(t); else if (OFF.auto.has(t.key)) offRemove(t);
   if (liked && !lib.keys.has(t.key)) { lib.keys.add(t.key); t.likedAt = Date.now(); lib.liked.unshift(t); }
   if (!liked && lib.keys.has(t.key)) { lib.keys.delete(t.key); lib.liked = lib.liked.filter(x => x.key !== t.key); }
   document.querySelectorAll(`.heart[data-key="${CSS.escape(t.key)}"]`).forEach(b => {
@@ -338,10 +467,21 @@ function applyLike(t, liked) {
   clearTimeout(likesTimer);
   likesTimer = setTimeout(() => { if (likesDirty) renderLikesList(); renderRecent(); }, 450);
   renderPlayer();
+  if (cur()?.key === t.key) nativeLike();
 }
 
-async function streamUrl(t) {
+async function streamUrl(t, noOff) {
+  const off = noOff ? null : await offUrl(t);
+  if (off) return off;
   if (t.src === "ya") return (await api("/api/ya-stream?id=" + encodeURIComponent(t.id))).url;
+  if (t.src === "vk") {
+    // a link from the list lives a few hours; older ones are asked for again
+    if (t.url && Date.now() - t.urlAt < 3 * 3600e3) return t.url;
+    const [n] = await vk("audio.getById", { audios: `${t.owner}_${t.aid}${t.accessKey ? "_" + t.accessKey : ""}` }) || [];
+    if (!n?.url) throw new Error("ВК не отдаёт этот трек");
+    t.url = n.url; t.urlAt = Date.now();
+    return t.url;
+  }
   // SoundCloud retired most mp3 / adaptive streams; plain AAC HLS works (and Safari plays HLS natively)
   const rank = x => x.protocol === "hls" && x.mime.includes("mp4a") ? 0 : x.protocol === "progressive" ? 1 : x.protocol === "hls" && x.mime.includes("mpeg") && !x.mime.includes("mpegurl") ? 2 : x.protocol === "hls" ? 3 : 9;
   const list = t.trans.filter(x => !x.protocol.includes("encrypted")).sort((a, b) => rank(a) - rank(b));
@@ -353,6 +493,206 @@ async function streamUrl(t) {
     } catch (e) { last = e; }
   }
   throw last || new Error("у трека нет открытого потока");
+}
+
+// ================================================================== offline: liked tracks saved on the phone, «Сохранить MP3»
+// The audio itself sits in IndexedDB (blobs); which tracks are saved is mirrored in local storage so the UI knows at once.
+const OFF = { keys: new Set(store.get("offKeys", [])), auto: new Set(store.get("offAuto", [])), urls: new Map(), busy: new Set(), queue: [] };
+const offSaveKeys = () => { store.set("offKeys", [...OFF.keys]); store.set("offAuto", [...OFF.auto]); };
+const offDb = new Promise(ok => {
+  try {
+    const r = indexedDB.open("hum-off", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("t");
+    r.onsuccess = () => ok(r.result); r.onerror = () => ok(null);
+  } catch { ok(null); }
+});
+async function offReq(mode, fn) {
+  const db = await offDb; if (!db) return null;
+  return new Promise(ok => { try { const q = fn(db.transaction("t", mode).objectStore("t")); q.onsuccess = () => ok(q.result ?? null); q.onerror = () => ok(null); } catch { ok(null); } });
+}
+const offGet = key => offReq("readonly", st => st.get(key));
+const offPut = (key, v) => offReq("readwrite", st => st.put(v, key));
+const offDel = key => offReq("readwrite", st => st.delete(key));
+// a blob: link for a saved track (made once per track and kept while the app runs)
+async function offUrl(t) {
+  if (!OFF.keys.has(t.key)) return null;
+  if (OFF.urls.has(t.key)) return OFF.urls.get(t.key);
+  const rec = await offGet(t.key);
+  if (!rec?.blob) { OFF.keys.delete(t.key); offSaveKeys(); return null; }
+  const u = URL.createObjectURL(rec.blob);
+  OFF.urls.set(t.key, u);
+  return u;
+}
+// the plain file link of a track: Yandex and VK give mp3, SoundCloud only where it still has a progressive mp3
+async function fileUrl(t) {
+  if (t.src === "sc") {
+    const p = (t.trans || []).find(x => x.protocol === "progressive");
+    if (!p) throw new Error("SoundCloud отдаёт этот трек только потоком");
+    const r = await sc(p.url + (t.auth ? "?track_authorization=" + encodeURIComponent(t.auth) : ""));
+    if (!r?.url) throw new Error("нет файла");
+    return r.url;
+  }
+  const u = t.src === "ya" ? (await api("/api/ya-stream?id=" + encodeURIComponent(t.id))).url : await streamUrl(t, true);
+  if (/\.m3u8/.test(u)) throw new Error("ВК отдаёт этот трек только потоком");
+  return u;
+}
+async function offFetch(t) {
+  const r = await fetch("/api/pipe?u=" + encodeURIComponent(await fileUrl(t)));
+  if (!r.ok) throw new Error("файл не скачался (" + r.status + ")");
+  const blob = await r.blob();
+  if (blob.size < 20000) throw new Error("файл пустой");
+  return blob;
+}
+const cleanTrack = t => Object.fromEntries(Object.entries(t).filter(([k]) => !k.startsWith("_")));
+async function offSave(t, auto) {
+  if (!t || OFF.keys.has(t.key) || OFF.busy.has(t.key)) return OFF.keys.has(t.key);
+  OFF.busy.add(t.key); renderSaveBtn();
+  try {
+    const blob = await offFetch(t);
+    let cover = null;
+    if (t.big || t.cover) try { const r = await fetch("/api/img?u=" + encodeURIComponent(t.big || t.cover)); if (r.ok) cover = await r.blob(); } catch {}
+    await offPut(t.key, { blob, cover, track: cleanTrack(t), at: Date.now() });
+    OFF.keys.add(t.key); if (auto) OFF.auto.add(t.key); else OFF.auto.delete(t.key);
+    offSaveKeys();
+    return true;
+  } catch (e) { if (!auto) toast("Не сохранилось: " + e.message); return false; }
+  finally { OFF.busy.delete(t.key); renderSaveBtn(); offProgress(); markSaved(t.key); }
+}
+async function offRemove(t) {
+  if (!OFF.keys.has(t.key)) return;
+  OFF.keys.delete(t.key); OFF.auto.delete(t.key); offSaveKeys();
+  const u = OFF.urls.get(t.key); if (u && audio.src !== u) { URL.revokeObjectURL(u); OFF.urls.delete(t.key); }
+  await offDel(t.key);
+  renderSaveBtn();
+}
+// liked tracks are saved one by one in the background
+function offQueue(t, force) {
+  if ((S.autoSave === false && !force) || OFF.keys.has(t.key) || OFF.queue.some(x => x.key === t.key)) return;
+  if (t.src === "vk" && /\.m3u8/.test(t.url || "")) return;
+  OFF.queue.push(t);
+  if (OFF.queue.length === 1) (async () => {
+    while (OFF.queue.length) {
+      if (!navigator.onLine) { await new Promise(ok => addEventListener("online", ok, { once: true })); continue; }
+      await offSave(OFF.queue[0], true); OFF.queue.shift();
+    }
+    offProgress();
+  })();
+}
+// «Загрузить всё» in «Любимое»: every liked track in the queue, the button shows how far it got
+function offAll() {
+  if (OFF.queue.length) { OFF.queue.splice(1); toast("Загрузка остановлена"); offProgress(); return; }
+  const todo = lib.liked.filter(t => !OFF.keys.has(t.key));
+  if (!todo.length) return toast("Всё «Любимое» уже на телефоне");
+  if (!navigator.onLine) return toast("Нет сети — загрузка начнётся, когда она появится");
+  OFF.total = todo.length; OFF.done0 = OFF.keys.size;
+  todo.forEach(t => offQueue(t, true));
+  toast(`Загружаю ${todo.length} ${plural(todo.length)} — можно слушать дальше`);
+  offProgress();
+}
+function offProgress() {
+  const b = $("#likesSave"); if (!b) return;
+  const saved = lib.liked.filter(t => OFF.keys.has(t.key)).length;
+  const run = OFF.queue.length > 0;
+  b.classList.toggle("busy", run); b.classList.toggle("on", !run && saved && saved === lib.liked.length);
+  const info = $("#likesOff");
+  if (info) info.textContent = run ? `загружаю · ${saved} из ${lib.liked.length}` : saved ? `на телефоне ${saved}` : "";
+  b.setAttribute("aria-label", run ? "Остановить загрузку" : "Загрузить всё на телефон");
+}
+// a row gets the small «saved» mark as soon as its file is in
+function markSaved(key) {
+  document.querySelectorAll(`.row[data-key="${CSS.escape(key)}"]`).forEach(r => r.classList.toggle("saved", OFF.keys.has(key)));
+}
+// the saved tracks themselves — what «Любимое» shows when there is no network
+async function offTracks() {
+  const db = await offDb; if (!db) return [];
+  return new Promise(ok => {
+    const out = [];
+    try {
+      const q = db.transaction("t").objectStore("t").openCursor();
+      q.onsuccess = () => {
+        const c = q.result; if (!c) return ok(out.sort((a, b) => (b.likedAt || 0) - (a.likedAt || 0)));
+        const v = c.value;
+        if (v?.track && v.blob) {
+          const t = { ...v.track };
+          if (v.cover) { const u = URL.createObjectURL(v.cover); t.cover = t.big = t.tiny = u; }
+          out.push(t);
+        }
+        c.continue();
+      };
+      q.onerror = () => ok(out);
+    } catch { ok(out); }
+  });
+}
+async function offUsage() {
+  const db = await offDb; if (!db) return { n: 0, bytes: 0 };
+  return new Promise(ok => {
+    let n = 0, bytes = 0;
+    try {
+      const q = db.transaction("t").objectStore("t").openCursor();
+      q.onsuccess = () => { const c = q.result; if (!c) return ok({ n, bytes }); n++; bytes += c.value?.blob?.size || 0; c.continue(); };
+      q.onerror = () => ok({ n, bytes });
+    } catch { ok({ n, bytes }); }
+  });
+}
+async function offClear() {
+  const db = await offDb;
+  if (db) await new Promise(ok => { const q = db.transaction("t", "readwrite").objectStore("t").clear(); q.onsuccess = q.onerror = () => ok(); });
+  for (const [k, u] of OFF.urls) if (audio.src !== u) { URL.revokeObjectURL(u); OFF.urls.delete(k); }
+  OFF.keys.clear(); OFF.auto.clear(); offSaveKeys(); renderSaveBtn();
+}
+
+// ---- «Сохранить MP3»: the file goes to the phone (Files, AirDrop, Telegram… via the share sheet)
+const fileName = (t, ext) => `${t.artist} - ${t.title}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) + "." + ext;
+const extOf = type => /mp4|aac|m4a/.test(type || "") ? "m4a" : "mp3";
+function actToast(text, label, fn) {
+  document.querySelector(".act-toast")?.remove();
+  const el = document.createElement("div");
+  el.className = "act-toast";
+  el.innerHTML = `<span>${esc(text)}</span><button>${esc(label)}</button>`;
+  el.querySelector("button").addEventListener("click", () => { el.remove(); fn(); });
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 12000);
+}
+async function shareFile(file) {
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; }
+    catch (e) { if (e?.name === "AbortError") return true; if (e?.name !== "NotAllowedError") throw e; return false; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return true;
+}
+async function saveMp3(t) {
+  if (!t) return;
+  // the iPhone app (new builds) saves through iOS itself: the share sheet with «Сохранить в Файлы»
+  if (window.HUM_SAVE && window.webkit?.messageHandlers?.hum) {
+    try {
+      toast("Готовлю файл…");
+      const u = location.origin + "/api/pipe?u=" + encodeURIComponent(await fileUrl(t));
+      window.webkit.messageHandlers.hum.postMessage({ saveFile: { url: u, name: fileName(t, "mp3") } });
+    } catch (e) { toast("Не сохранилось: " + e.message); }
+    return;
+  }
+  let blob = (await offGet(t.key))?.blob;
+  if (!blob) {
+    toast("Скачиваю «" + t.title + "»…");
+    try { blob = await offFetch(t); } catch (e) { toast("Не сохранилось: " + e.message); return; }
+    if (lib.keys.has(t.key) && S.autoSave !== false && !OFF.keys.has(t.key)) { offPut(t.key, { blob, track: cleanTrack(t), at: Date.now() }).then(() => { OFF.keys.add(t.key); OFF.auto.add(t.key); offSaveKeys(); renderSaveBtn(); }); }
+  }
+  const file = new File([blob], fileName(t, extOf(blob.type)), { type: blob.type || "audio/mpeg" });
+  try {
+    // the tap that started this may have expired while the file downloaded: then one more tap opens the sheet
+    if (!(await shareFile(file))) actToast("Файл готов", "Сохранить", () => shareFile(file).catch(() => toast("Сохранение не поддерживается")));
+  } catch { toast("Сохранение не поддерживается в этой версии приложения"); }
+}
+function renderSaveBtn() {
+  const b = $("#plSave"), t = cur();
+  if (!b) return;
+  const on = !!t && OFF.keys.has(t.key), busy = !!t && OFF.busy.has(t.key);
+  b.classList.toggle("on", on); b.classList.toggle("busy", busy);
+  b.setAttribute("aria-label", on ? "Сохранить MP3 (трек уже есть офлайн)" : "Сохранить MP3");
 }
 
 // ================================================================== player
@@ -458,30 +798,80 @@ async function go(i) {
     pre.key = null;
     t._direct = url; t._retried = false;
     audio.src = url;
+    watchLoad(g);
     audio.play().catch(e => { if (g === P.gen && e?.name === "NotAllowedError") { setBusy(false); toast("Нажмите ▶, чтобы продолжить"); } });
     setBusy(true);
     if (!document.hidden) analyze(t);
     return;
   }
+  // the old track is dropped right away: a ▶ tap while the new link loads must not bring it back under the new cover
   audio.pause();
+  if (audio.getAttribute("src")) { audio.removeAttribute("src"); try { audio.load(); } catch {} }
   setBusy(true);
   try {
-    const url = await streamUrl(t);
+    const url = await withTimeout(streamUrl(t), 12000, "сервер долго не отвечает");
     if (g !== P.gen) return;
     t._direct = url; t._retried = false;
     audio.src = url;
+    watchLoad(g);
     if (!document.hidden) analyze(t);
     await audio.play();
   } catch (e) {
     if (g !== P.gen) return;
     if (e?.name === "NotAllowedError") { setBusy(false); toast("Нажмите ▶, чтобы начать"); return; }
+    if (e?.name === "AbortError") return;
     failed(e?.message || "ошибка");
   }
 }
 
+const withTimeout = (pr, ms, why) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error(why)), ms))]);
+
+// ---------- a track that hangs on «loading» (weak mobile network, a link the phone can't reach) is rescued step by step:
+// a fresh link → the same file through our Worker → the next track. Nothing waits forever.
+const LOAD = { gen: -1, timer: 0, step: 0, stall: 0 };
+function watchLoad(g, step = 0) {
+  clearTimeout(LOAD.timer);
+  LOAD.gen = g; LOAD.step = step;
+  LOAD.timer = setTimeout(() => rescue(g), step ? 9000 : 8000);
+}
+async function rescue(g, why = "трек не загружается") {
+  const t = cur();
+  if (g !== P.gen || !t || (!audio.paused && audio.readyState >= 3)) return;
+  if (audio.src.startsWith("blob:")) return failed(why);
+  const at = audio.currentTime || 0;
+  const step = ++LOAD.step;
+  try {
+    let url;
+    if (step === 1) { url = await withTimeout(streamUrl(t, true), 10000, why); t._direct = url; }
+    else if (step === 2 && t.src === "ya" && t._direct) url = location.origin + "/api/pipe?u=" + encodeURIComponent(t._direct);
+    else return failed(why);
+    if (g !== P.gen) return;
+    audio.src = url;
+    if (at > 1) audio.addEventListener("loadedmetadata", () => { try { audio.currentTime = at; } catch {} }, { once: true });
+    watchLoad(g, step);
+    audio.play().catch(() => {});
+  } catch { if (g === P.gen) failed(why); }
+}
+audio.addEventListener("playing", () => { clearTimeout(LOAD.timer); clearTimeout(LOAD.stall); });
+// stuck in the middle of a track: give the network 12 s, then the same rescue
+audio.addEventListener("waiting", () => {
+  clearTimeout(LOAD.stall);
+  const g = P.gen;
+  LOAD.stall = setTimeout(() => { if (g === P.gen && !audio.paused && audio.readyState < 3) { LOAD.step = 0; rescue(g, "связь пропала"); } }, 12000);
+});
+
 function failed(why) {
+  clearTimeout(LOAD.timer);
   setBusy(false);
-  if (++P.errors < 5) next(false);
+  const t = cur();
+  if (t) t._failed = true;
+  // offline: jump straight to the next track that is saved on the phone
+  if (!navigator.onLine && OFF.keys.size) {
+    const k = P.queue.findIndex((x, j) => j > P.i && OFF.keys.has(x.key));
+    if (k > 0) return go(k);
+    return toast("Нет сети — этот трек не сохранён на телефоне");
+  }
+  if (++P.errors < 5) { toast(`«${t?.title || "Трек"}» не загрузился — дальше`); next(false); }
   else { P.errors = 0; toast("Не получается воспроизвести: " + why); }
 }
 
@@ -501,6 +891,11 @@ async function fetchMore(playNext) {
         P.session = r.radioSessionId; P.batch = r.batchId;
         more = (r.sequence || []).map(x => yaTrack(x.track)).filter(Boolean);
       }
+    } else if (P.waveSrc === "vk" && acc.vk) {
+      const seed = P.ctx === "vibe" && P.vibeSeed ? { target_audio: `${P.vibeSeed.owner}_${P.vibeSeed.aid}` } : {};
+      const r = await vk("audio.getRecommendations", { count: 50, offset: P.vkOffset, shuffle: 1, ...seed });
+      P.vkOffset += 50;
+      more = (r?.items || []).map(vkTrack).filter(t => t?.url);
     } else if (P.waveSrc === "sc" && acc.sc) {
       const known = new Set(P.queue.map(t => t.key));
       for (let a = 0; a < 3 && scFilter(more, known).length < 4; a++) {
@@ -535,7 +930,14 @@ const skipFb = () => { const t = cur(); if (t && isWave()) fb("skip", t, audio.c
 // ---------- starting things
 
 async function playMyWave(src) {
+  if (!navigator.onLine) {
+    const saved = lib.offline ? lib.liked : (await offTracks());
+    if (!saved.length) return toast("Нет сети. Поставь ♥ трекам — они сохранятся и будут играть без интернета");
+    toast("Нет сети — играю сохранённое");
+    return playList(shuffle(saved), 0, "likes", "Сохранённое");
+  }
   if (src === "sc") return startScWave("mywave", "Мой эфир");
+  if (src === "vk") return startVkWave();
   return startYaWave(["user:onyourwave"], "mywave", null, "Мой эфир");
 }
 
@@ -566,6 +968,24 @@ async function startYaWave(seeds, ctx, mix, title) {
     P.i = -1;
     await go(0);
   } catch (e) { toast("Эфир не запустился: " + e.message); setBusy(false); }
+}
+
+// VK: its own recommendations for you play as «Мой эфир»
+async function startVkWave() {
+  if (!acc.vk) return toast("Подключите ВК");
+  skipFb();
+  const g = ++P.gen;
+  setCtx("mywave", null, "vk", "Мой эфир");
+  setBusy(true);
+  try {
+    const r = await vk("audio.getRecommendations", { count: 50, shuffle: 1 });
+    if (g !== P.gen) return;
+    const q = (r?.items || []).map(vkTrack).filter(t => t?.url);
+    if (!q.length) throw new Error("ВК не дал рекомендаций");
+    P.waveSrc = "vk"; P.session = null; P.vkOffset = 50; P.vibeSeed = null;
+    P.queue = q; P.i = -1;
+    await go(0);
+  } catch (e) { toast("Эфир ВК не запустился: " + e.message); setBusy(false); }
 }
 
 function scSeeds() {
@@ -630,6 +1050,11 @@ async function startVibe() {
       list = (r.sequence || []).map(x => yaTrack(x.track)).filter(Boolean);
       P.waveSrc = "ya"; P.seeds = seeds; P.session = r.radioSessionId; P.batch = r.batchId;
       fb("radioStarted");
+    } else if (t.src === "vk") {
+      if (!acc.vk) throw new Error("подключите ВК");
+      const r = await vk("audio.getRecommendations", { target_audio: `${t.owner}_${t.aid}`, count: 50 });
+      list = (r?.items || []).map(vkTrack).filter(x => x?.url);
+      P.waveSrc = "vk"; P.session = null; P.vibeSeed = t; P.vkOffset = 50;
     } else {
       if (!acc.sc) throw new Error("подключите SoundCloud");
       const r = await sc(`tracks/${t.id}/related?limit=30`);
@@ -660,8 +1085,10 @@ function playList(list, start, ctx, title) {
 
 function toggle() {
   unlock();
-  if (!cur()) { const s = has(S.source) ? S.source : has("ya") ? "ya" : "sc"; return playMyWave(s); }
-  if (playing()) audio.pause(); else audio.play().catch(() => {});
+  if (!cur()) { const s = has(S.source) ? S.source : has("ya") ? "ya" : has("vk") ? "vk" : "sc"; return playMyWave(s); }
+  if (playing()) audio.pause();
+  else if (!audio.getAttribute("src") || cur()?._failed || audio.error) { cur()._failed = false; P.errors = 0; go(P.i); }
+  else audio.play().catch(() => {});
 }
 function next(user = true) { if (!cur()) return; if (user) skipFb(); go(P.i + 1); }
 function prev() { if (!cur()) return; if (audio.currentTime > 3 || P.i <= 0) { audio.currentTime = 0; return; } go(P.i - 1); }
@@ -695,15 +1122,13 @@ audio.addEventListener("ended", () => {
 audio.addEventListener("timeupdate", watchEnd);
 audio.addEventListener("error", () => {
   const t = cur();
-  if (!t || !audio.src || audio.src.startsWith("blob:")) return;
-  if (!t._retried) {
-    t._retried = true;
-    const g = P.gen;
-    streamUrl(t).then(url => { if (g !== P.gen) return; t._direct = url; audio.src = url; audio.play().catch(() => {}); }).catch(() => { if (g === P.gen) failed("поток недоступен"); });
-    return;
+  if (!t || !audio.getAttribute("src")) return;
+  if (audio.src.startsWith("blob:")) {
+    // a saved copy that won't play: forget it and try the network
+    if (OFF.keys.has(t.key) && navigator.onLine) { offRemove(t); LOAD.step = 0; return rescue(P.gen, "поток недоступен"); }
+    return failed("файл повреждён");
   }
-  // a Yandex link that refuses the phone directly gets one more try through the Worker
-  if (t.src === "ya" && t._direct && !audio.src.includes("/api/pipe")) { audio.src = "/api/pipe?u=" + encodeURIComponent(t._direct); audio.play().catch(() => {}); return; }
+  if (!audio.src.startsWith(location.origin + "/api/pipe") || LOAD.step < 2) { clearTimeout(LOAD.timer); rescue(P.gen, "поток недоступен"); return; }
   failed("поток недоступен");
 });
 audio.addEventListener("timeupdate", onTime);
@@ -769,6 +1194,7 @@ function showTab(tab) {
   const changed = S.tab !== tab;
   const dir = TABS.indexOf(tab) > TABS.indexOf(S.tab) ? "r" : "l";
   S.tab = tab; saveS();
+  document.body.classList.remove("cap-min");
   for (const b of document.querySelectorAll(".tab")) {
     const on = b.dataset.tab === tab;
     b.classList.toggle("on", on);
@@ -789,24 +1215,199 @@ function showTab(tab) {
   clearTimeout(showTab.t);
   if (tab === "likes" && likesDirty) showTab.t = setTimeout(() => { if (S.tab === "likes" && likesDirty) renderLikesList(); }, 480);
   placeBlob();
+  document.body.classList.toggle("scrolled", tab !== "wave" && ($("#page-" + tab).scrollTop || 0) > 4);
+  if (tab === "wave") requestAnimationFrame(() => { sizeDeck(); placeDeck(); });
 }
-let tabGeo = null;
-addEventListener("resize", () => { tabGeo = null; });
+// the three tabs are equal grid columns, so the blob is placed in percent: it stays under its tab while the
+// capsule narrows (compact mode), on rotation and before the fonts load, with nothing to measure
 function placeBlob() {
-  const b = document.querySelector(`.tab[data-tab="${S.tab}"]`), blob = $("#tabBlob");
-  if (!b) return;
-  tabGeo ??= Object.fromEntries([...document.querySelectorAll(".tab")].map(t => [t.dataset.tab, [t.offsetLeft, t.offsetWidth]]));
-  const [left, width] = tabGeo[S.tab] || [b.offsetLeft, b.offsetWidth];
-  blob.style.transform = `translateX(${left}px)`;
-  blob.style.width = width + "px";
-  if (!width) tabGeo = null;   // measured before layout was ready: try again next time
+  const blob = $("#tabBlob"), i = Math.max(0, TABS.indexOf(S.tab));
+  if (!blob) return;
+  blob.style.width = (100 / TABS.length) + "%";
+  blob.style.transform = `translateX(${i * 100}%)`;
 }
 $("#tabs").addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) showTab(b.dataset.tab); });
-addEventListener("resize", placeBlob);
 
 const coverStyle = url => url ? `style="background-image:url('${esc(url)}')"` : "";
 
-function renderAll() { renderHome(); buildLikes(); buildSearch(); renderPlayer(); }
+function renderAll() { renderTop(); renderHome(); buildLikes(); buildSearch(); renderPlayer(); }
+
+// ---------- header: greeting, avatar with the connected services, «Где играть», settings
+function renderTop() {
+  const h = new Date().getHours();
+  $("#helloT").textContent = h < 5 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер";
+  const names = [acc.ya && "Яндекс", acc.sc && "SoundCloud", acc.vk && "ВК"].filter(Boolean);
+  $("#helloS").textContent = names.length ? names.join(" · ") : tokens.ya || tokens.sc || tokens.vk ? "проверяю вход…" : "Нажмите, чтобы войти";
+  const who = acc.ya?.name || acc.sc?.name || acc.vk?.name || "";
+  $("#avaL").textContent = who ? who.trim()[0].toUpperCase() : "";
+  $("#avaYa").classList.toggle("off", !acc.ya);
+  $("#avaSc").classList.toggle("off", !acc.sc);
+  if (!who) $("#avaL").innerHTML = '<svg style="width:20px;height:20px"><use href="#i-user"/></svg>';
+  paintAvatar();
+}
+
+// ---------- avatar: one of the built-in pictures or your own photo (kept on this phone only)
+const AVATARS = {
+  silk: ["Шёлк", '<rect width="100" height="100" fill="#1E2030"/><path d="M0 55C25 30 45 80 70 50S95 35 100 45" stroke="#9B8CFF" stroke-width="5" fill="none"/><path d="M0 68C25 45 45 92 70 64S95 50 100 60" stroke="#9B8CFF" stroke-width="3" opacity=".5" fill="none"/>'],
+  vinyl: ["Пластинка", '<rect width="100" height="100" fill="#141210"/><circle cx="50" cy="50" r="38" stroke="#3A3530" stroke-width="2" fill="none"/><circle cx="50" cy="50" r="28" stroke="#3A3530" stroke-width="2" fill="none"/><circle cx="50" cy="50" r="15" fill="#E8603C"/>'],
+  drop: ["Капля", '<rect width="100" height="100" fill="#D8CFC0"/><path d="M50 18C70 18 82 36 80 56C78 76 62 84 48 82C30 80 18 66 20 50C22 32 34 18 50 18z" fill="#2B2A28"/>'],
+  sunset: ["Закат", '<rect width="100" height="100" fill="#F0C14B"/><circle cx="50" cy="64" r="26" fill="#E8603C"/><rect y="64" width="100" height="36" fill="#7A2E3A"/>'],
+  deck: ["Колода", '<rect width="100" height="100" fill="#3A6B5A"/><rect x="32" y="24" width="36" height="52" rx="7" fill="#D9543A" transform="rotate(10 50 50)"/><rect x="32" y="24" width="36" height="52" rx="7" fill="#F2ECE2" transform="rotate(-10 50 50)"/>'],
+  wave: ["Эфир", '<rect width="100" height="100" fill="#2A1570"/><circle cx="34" cy="38" r="30" fill="#8F78FF" opacity=".8"/><circle cx="70" cy="66" r="30" fill="#FF5FA2" opacity=".75"/>'],
+};
+const avaSvg = k => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${AVATARS[k][1]}</svg>`)}`;
+// the picture for the avatar right now, or null for the letter
+function avaUrl() {
+  const a = S.avatar;
+  if (a === "photo") return store.get("avatarImg", null);
+  return AVATARS[a] ? avaSvg(a) : null;
+}
+function paintAvatar() {
+  const u = avaUrl(), el = $("#ava");
+  el.style.backgroundImage = u ? `url("${u}")` : "";
+  el.classList.toggle("pic", !!u);
+}
+// your own photo: cut to a square, 256 px, JPEG — small enough for local storage
+function pickPhoto() {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "image/*";
+  inp.onchange = () => {
+    const f = inp.files?.[0]; if (!f) return;
+    const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => {
+      const c = document.createElement("canvas"), n = 256, m = Math.min(img.width, img.height);
+      c.width = c.height = n;
+      c.getContext("2d").drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, n, n);
+      URL.revokeObjectURL(url);
+      try { store.set("avatarImg", c.toDataURL("image/jpeg", 0.85)); S.avatar = "photo"; saveS(); paintAvatar(); redrawProfile(); }
+      catch { toast("Фото не сохранилось"); }
+    };
+    img.onerror = () => toast("Не удалось открыть фото");
+    img.src = url;
+  };
+  inp.click();
+}
+function redrawProfile() { const el = $("#accountsBody .prof"); if (el) el.outerHTML = profileHtml(); }
+let profPick = false;
+function profileHtml() {
+  const who = acc.ya?.name || acc.sc?.name || acc.vk?.name || "HUM", u = avaUrl();
+  const own = store.get("avatarImg", null), w = weekStats();
+  const top = w.moods[0]?.s || STATIONS[0];
+  const arts = w.artists.length ? w.artists.map(a => ({ id: a.id, name: a.n, cover: a.c })) : myArtists().slice(0, 5);
+  const card = w.moods.length
+    ? `<span class="wk-k">Настроение недели</span><span class="wk-t">${esc(top.t)}</span>
+       <div class="wk-bars">${w.moods.map(m => `<div class="wk-bar"><span>${esc(m.s.t)}</span><i><b style="width:${Math.max(4, Math.round(m.p * 100))}%"></b></i></div>`).join("")}</div>`
+    : `<span class="wk-k">Настроение недели</span><span class="wk-t">Пока тихо</span>
+       <span class="wk-empty">Включи эфир на главной — здесь появится, что ты слушал чаще всего за 7 дней.</span>`;
+  return `<div class="prof wk">
+    <div class="wk-top">
+      <button class="prof-ava sm" data-ava="toggle" aria-label="Сменить аватар" ${u ? `style="background-image:url('${u}')"` : ""}>${u ? "" : esc(who.trim()[0].toUpperCase())}</button>
+      <div class="wk-who"><div class="prof-name">${esc(who)}</div><div class="wk-sub">Твоя неделя в HUM${w.total ? " · " + fmtDur(w.total) : ""}</div></div>
+    </div>
+    <div class="prof-pick" ${profPick ? "" : "hidden"}>
+      ${Object.entries(AVATARS).map(([k, [name]]) => `<button class="${S.avatar === k ? "on" : ""}" data-ava="${k}" aria-label="Аватар ${name}" style="background-image:url('${avaSvg(k)}')"></button>`).join("")}
+      ${own ? `<button class="${S.avatar === "photo" ? "on" : ""}" data-ava="photo" aria-label="Своё фото" style="background-image:url('${own}')"></button>` : ""}
+      <button class="add" data-ava="upload" aria-label="Загрузить своё фото"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
+      ${S.avatar ? `<button class="none" data-ava="none" aria-label="Буква вместо картинки">Аа</button>` : ""}
+    </div>
+    <div class="wk-deck"><i class="wk-under" style="background:${STATIONS[(STATIONS.indexOf(top) + 3) % STATIONS.length].bg}"></i>
+      <div class="wk-card" style="--bg-c:${top.bg};--a:${top.a};--b:${top.b}"><i class="dk-l1"></i><i class="dk-l2"></i>${card}</div></div>
+    ${arts.length ? `<div class="sr-h"><span>Топ артистов</span></div>
+      <div class="wk-ars">${arts.map((a, i) => `<button class="wk-ar" ${a.id ? `data-artist="${esc(String(a.id))}"` : ""} data-name="${esc(a.name)}"><b>${i + 1}</b>
+        <span class="cv" ${a.cover ? `style="background-image:url('${esc(a.cover)}')"` : ""}></span><span class="t">${esc(a.name)}</span>${a.id ? "<em>›</em>" : ""}</button>`).join("")}</div>` : ""}
+    <div class="wk-go"><button data-go="likes" class="on">Любимое · ${lib.liked.length}</button><button data-go="search">Плейлисты</button><button data-go="look">Настройки</button></div>
+    <div class="sr-h"><span>Аккаунты</span></div>
+  </div>`;
+}
+
+// ---------- listening time today (for the profile)
+const listen = Object.assign({ day: "", sec: 0 }, store.get("listen", {}));
+const today = () => new Date().toDateString();
+setInterval(() => {
+  if (!playing()) return;
+  if (listen.day !== today()) { listen.day = today(); listen.sec = 0; }
+  listen.sec++;
+  if (listen.sec % 15 === 0) store.set("listen", listen);
+  weekTick();
+}, 1000);
+
+// ---------- the week (for «Неделя» in the profile): seconds per station and per artist, last 7 days, this phone only
+const week = store.get("week", {});
+const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
+function weekTick() {
+  const t = cur(); if (!t) return;
+  const d = (week[dayKey()] ??= { st: {}, ar: {} });
+  const st = P.ctx !== "vibe" && STATIONS.find(s => stPlaying(s));
+  const sk = st ? st.id : "other";
+  d.st[sk] = (d.st[sk] || 0) + 1;
+  for (const a of (t.artists?.length ? t.artists : [{ name: t.artist }])) {
+    if (!a.name || a.name === "—") continue;
+    const k = a.id || a.name, o = (d.ar[k] ??= { n: a.name, id: a.id || null, c: t.tiny || t.cover || null, s: 0 });
+    o.s++; if (!o.c) o.c = t.tiny || t.cover || null;
+  }
+  if (Date.now() % 15000 < 1000) {
+    const keep = new Set(Array.from({ length: 7 }, (_, i) => dayKey(new Date(Date.now() - i * 864e5))));
+    for (const k of Object.keys(week)) if (!keep.has(k)) delete week[k];
+    store.set("week", week);
+  }
+}
+function weekStats() {
+  const st = {}, ar = {};
+  let total = 0;
+  for (const d of Object.values(week)) {
+    for (const [k, v] of Object.entries(d.st || {})) { st[k] = (st[k] || 0) + v; total += v; }
+    for (const [k, o] of Object.entries(d.ar || {})) { const x = (ar[k] ??= { ...o, s: 0 }); x.s += o.s; if (!x.c) x.c = o.c; }
+  }
+  const moods = Object.entries(st).filter(([k]) => k !== "other").sort((a, b) => b[1] - a[1]);
+  const stTotal = moods.reduce((n, [, v]) => n + v, 0);
+  return {
+    total,
+    moods: moods.slice(0, 3).map(([k, v]) => ({ s: STATIONS.find(x => x.id === k), p: stTotal ? v / stTotal : 0 })).filter(m => m.s),
+    artists: Object.values(ar).sort((a, b) => b.s - a.s).slice(0, 5),
+  };
+}
+const fmtDur = s => s >= 3600 ? `${Math.floor(s / 3600)} ч ${Math.floor(s / 60) % 60} мин` : `${Math.floor(s / 60)} мин`;
+function listenStats() {
+  const s = listen.day === today() ? listen.sec : 0;
+  return { today: s >= 3600 ? `${Math.floor(s / 3600)} ч ${Math.floor(s / 60) % 60} м` : `${Math.floor(s / 60)} мин` };
+}
+
+// ---------- «Где играть»: this phone, the system picker (AirPlay / cast) where the browser has one, HUM on the PC later
+function openDevices() {
+  const t = cur();
+  const airplay = typeof audio.webkitShowPlaybackTargetPicker === "function";
+  const cast = !airplay && "remote" in audio;
+  $("#devicesBody").innerHTML = `
+    <div class="dev-row"><span class="ico"><svg><use href="#i-phone"/></svg></span><div><div class="t">Этот телефон</div><div class="s">${t ? esc(t.title) + " — " + esc(t.artist) : "ничего не играет"}</div></div>${t ? `<span class="now">${playing() ? "играет" : "пауза"}</span>` : ""}</div>
+    ${airplay || cast ? `<button class="dev-row" data-act="pick" style="width:100%;text-align:left"><span class="ico"><svg><use href="#i-cast"/></svg></span><div><div class="t">${airplay ? "AirPlay" : "Трансляция"}</div><div class="s">колонки, телевизор, другие устройства рядом</div></div><svg style="width:18px;height:18px;color:var(--muted)"><use href="#i-chev"/></svg></button>` : ""}
+    <div class="dev-row soon"><span class="ico"><svg><use href="#i-pc"/></svg></span><div><div class="t">HUM на компьютере</div><div class="s">управлять музыкой на ПК с телефона</div></div><span class="tag">скоро</span></div>
+    <p class="note">Bluetooth-наушники и колонки выбираются в настройках телефона, HUM играет туда, куда идёт звук системы.</p>`;
+  openSheet($("#devices"));
+}
+$("#devicesBody").addEventListener("click", async e => {
+  if (!e.target.closest("[data-act=pick]")) return;
+  try {
+    if (typeof audio.webkitShowPlaybackTargetPicker === "function") audio.webkitShowPlaybackTargetPicker();
+    else await audio.remote.prompt();
+  } catch (err) { toast(err?.name === "NotSupportedError" ? "Рядом нет устройств для трансляции" : "Трансляция недоступна"); }
+});
+$("#devicesBtn").addEventListener("click", openDevices);
+
+// ---------- the capsule folds its tabs (and the header slides away) while you scroll down a page
+(() => {
+  const last = {};
+  for (const p of TABS) {
+    const el = $("#page-" + p);
+    el.addEventListener("scroll", () => {
+      if (S.tab !== p) return;
+      const y = el.scrollTop, d = y - (last[p] ?? 0);
+      if (d > 6 && y > 60 && cur()) document.body.classList.add("cap-min");
+      else if (d < -6 || y < 30) document.body.classList.remove("cap-min");
+      document.body.classList.toggle("scrolled", y > 4);
+      last[p] = y;
+    }, { passive: true });
+  }
+})();
 
 // ---------- bottom sheets
 
@@ -838,12 +1439,72 @@ document.querySelectorAll(".bsheet").forEach(sh => {
 const DIV_LABEL = { favorite: "Знакомое", default: "Любое", discover: "Новое" };
 const discs = i => "k" + (i % 10);
 
+// ---------- colour of «Мой эфир»
+// Resting: each mood has its own colours («Любое» is a rainbow). Playing: the colours come from the cover.
+// A fixed accent from «Оформление» wins over both.
+const MOOD_PAL = {
+  mywave: ["#ff5a2a", "#ffd23f", "#45e0b0", "#58b2ff", "#b38cff"],
+  active: ["#ffd23f", "#ff8a2a", "#ff2e63"],
+  fun: ["#ffe14d", "#ff7ab6", "#ff4d8d"],
+  calm: ["#45e0b0", "#2bb3d4", "#3a6df0"],
+  sad: ["#b38cff", "#7b6cf6", "#3a4a9f"],
+};
+// mixes get covers that look like their names
+const MIX_ART = { rain: "m-rain", party: "m-party", focus: "m-focus", drive: "m-drive", evening: "m-evening", dig: "m-dig", ru: "m-ru", popular: "m-hits",
+  favorite: "m-fav", discover: "m-new", foreign: "m-world", instrumental: "m-inst", rusnew: "m-rusnew" };
+const hexRgb3 = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const toHex = rgb => "#" + rgb.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+// three related colours around one: lighter, itself, and a hue-shifted deeper one
+function triad([r, g, b]) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 510;
+  let h = 0; const d = mx - mn;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  const s = d ? d / 255 / (1 - Math.abs(2 * l - 1) || 1) : 0;
+  const hsl = (H, S, L) => { const c = (1 - Math.abs(2 * L - 1)) * S, x = c * (1 - Math.abs((H / 60) % 2 - 1)), m = L - c / 2;
+    const [a, bb, cc] = H < 60 ? [c, x, 0] : H < 120 ? [x, c, 0] : H < 180 ? [0, c, x] : H < 240 ? [0, x, c] : H < 300 ? [x, 0, c] : [c, 0, x];
+    return toHex([(a + m) * 255, (bb + m) * 255, (cc + m) * 255]); };
+  const S2 = Math.max(0.55, Math.min(1, s));
+  return [hsl((h + 25) % 360, S2, 0.72), hsl(h, S2, 0.6), hsl((h + 320) % 360, S2, 0.45)];
+}
+let homeMood = "mywave";
+function homePalette() {
+  const fixed = accentRgb();
+  if (fixed && S.look.accent !== "mono") return triad(fixed);
+  const playingHere = isWave() && P.ctxSrc === S.source && cur() && playing();
+  if (playingHere || S.look.accent === "cover") return triad(viz.target.map(Math.round));
+  if (P.ctx === "mix" && MOOD_PAL[P.mix] && P.ctxSrc === S.source) return MOOD_PAL[P.mix];
+  return MOOD_PAL[homeMood] || MOOD_PAL.mywave;
+}
+// paints the aurora, the play button and the chips; the ring reads the same palette every frame
+let homePal = MOOD_PAL.mywave;
+function paintHome() {
+  const hero = $(".hero");
+  if (!hero) return;
+  homePal = homePalette();
+  const p = homePal;
+  hero.style.setProperty("--h1", p[0]);
+  hero.style.setProperty("--h2", p[Math.floor(p.length / 2)]);
+  hero.style.setProperty("--h3", p[p.length - 1]);
+  const play = $("#heroPlay");
+  if (play) play.style.background = "";
+  // at rest the chosen mood stays underlined
+  const restingHere = !(isWave() && P.ctxSrc === S.source && cur());
+  if (restingHere) document.querySelectorAll("#page-wave .moodtabs .chip").forEach(c => c.classList.toggle("on", c.dataset.mood === homeMood));
+  document.querySelectorAll("#page-wave .chips .chip[data-mood]").forEach(c => {
+    const mp = MOOD_PAL[c.dataset.mood];
+    c.style.background = c.classList.contains("on") ? `linear-gradient(135deg, ${mp[0]}, ${mp[mp.length - 1]})` : "";
+    c.style.color = c.classList.contains("on") ? "#111" : "";
+  });
+}
+
 function heroSub() {
   const src = S.source;
   const mine = isWave() && P.ctxSrc === src && cur();
   if (P.busy && P.ctxSrc === src && isWave()) return "Подбираю…";
   if (mine) return P.title;
   if (src === "ya") return `Яндекс · ${DIV_LABEL[S.diversity] || "Любое"}`;
+  if (src === "vk") return "ВК Музыка · рекомендации для вас";
   const g = SC_GENRES.find(x => x[0] === S.scGenre)?.[1];
   return `SoundCloud · ${S.scGenre ? g : SC_BASES.find(x => x[0] === S.scBase)?.[1]}`;
 }
@@ -852,18 +1513,27 @@ function renderHome() {
   const el = $("#page-wave");
   const src = S.source;
   const connected = has(src);
-  let h = `<div class="hero">
-      <canvas id="heroRings"></canvas>
-      <div class="srcs"><button data-act="src" data-v="ya" class="${src === "ya" ? "on" : ""}">Яндекс</button><button data-act="src" data-v="sc" class="${src === "sc" ? "on" : ""}">SoundCloud</button></div>
+  // v24: with Яндекс connected the home is the deck of stations
+  if (src === "ya" && connected) { renderDeck(el); return; }
+  el.classList.remove("deckmode");
+  const moodTabs = src === "ya" && connected
+    ? `<div class="moodtabs">${[["mywave", "Любое"], ...MIXES.filter(m => m.group === "Настроение" && m.id !== "custom").map(m => [m.id, m.title])]
+        .map(([id, t]) => `<button class="chip" data-mood="${id}" data-act="${id === "mywave" ? "mywave" : "mix"}" data-v="${id}">${t}</button>`).join("")}</div>` : "";
+  let h = `<div class="hero neb">
+      <div class="srcs">${["ya", "sc", "vk"].map(v => `<button data-act="src" data-v="${v}" class="${src === v ? "on" : ""}">${{ ya: "Яндекс", sc: "SoundCloud", vk: "ВК" }[v]}</button>`).join("")}</div>
       <button class="ib tune" data-act="tune" aria-label="Настройки эфира"><svg><use href="#i-tune"/></svg></button>
-      <div class="mid"><div class="name">Мой эфир</div><div class="sub" id="heroSub"></div>
-        <button class="hero-play" id="heroPlay" data-act="mywave" aria-label="Мой эфир"><svg><use href="#i-play"/></svg></button></div>
+      <div class="htext"><div class="kick">${SRC_NAME[src]} · эфир</div><div class="name">Мой эфир</div><div class="sub" id="heroSub"></div>${moodTabs}</div>
+      <button class="hero-play" id="heroPlay" data-act="mywave" aria-label="Мой эфир"><svg><use href="#i-play"/></svg></button>
     </div>`;
 
   if (!connected) {
-    h += `<div class="card"><div class="t">${src === "ya" ? "Яндекс не подключён" : "SoundCloud не подключён"}</div>
-      <div class="muted" style="margin-top:4px">В HUM на компьютере нажмите «Подключить iPhone» и наведите камеру на QR-код. Если QR открылся в Safari, там появится код — введите его здесь.</div>
-      <div class="codebox"><input class="field" id="homeCode" placeholder="КОД" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" data-act="code">Войти</button></div></div>`;
+    h += src === "vk" ? `<div class="card"><div class="t">ВК Музыка не подключена</div>
+      <div class="muted" style="margin-top:4px">Войдите в ВК в «Аккаунтах». Это экспериментально: ВК может в любой момент закрыть доступ.</div>
+      <button class="btn" data-act="accounts">Войти в ВК</button></div>` : `<div class="card"><div class="t">${src === "ya" ? "Яндекс не подключён" : "SoundCloud не подключён"}</div>
+      <div class="muted" style="margin-top:4px">${src === "ya" ? "Войдите в свой Яндекс прямо с телефона: HUM даст код для страницы ya.ru/device." : isAndroid ? "Войдите на сайте SoundCloud прямо в HUM — вход подхватится сам." : "Войдите через «Профиль»: там есть способ без компьютера."}</div>
+      <button class="btn" data-act="login-${src}">Войти в ${src === "ya" ? "Яндекс" : "SoundCloud"}</button>
+      <details style="margin-top:12px"><summary class="muted">Есть код с компьютера</summary>
+      <div class="codebox"><input class="field" id="homeCode" placeholder="КОД" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" data-act="code">Войти</button></div></details></div>`;
     el.innerHTML = h;
     updateHome();
     return;
@@ -871,11 +1541,13 @@ function renderHome() {
 
   if (src === "ya") {
     const moods = [["mywave", "Любое"], ...MIXES.filter(m => m.group === "Настроение" && m.id !== "custom").map(m => [m.id, m.title])];
-    h += `<div class="chips row1">${moods.map(([id, t]) => `<button class="chip" data-act="${id === "mywave" ? "mywave" : "mix"}" data-v="${id}">${t}</button>`).join("")}</div>`;
+
     const mixes = [...MIXES.filter(m => m.group !== "Настроение").map(m => ({ act: "mix", v: m.id, t: m.title })),
       ...lib.activities.map((a, i) => ({ act: "activity", v: String(i), t: a.name }))];
     h += `<div class="h">Миксы <small>${mixes.length}</small></div><div class="mixes">${mixes.map((m, i) =>
-      `<button class="mix" data-act="${m.act}" data-v="${esc(m.v)}"><span class="disc ${discs(i)}"></span><span>${esc(m.t)}</span></button>`).join("")}</div>`;
+      `<button class="mix" data-act="${m.act}" data-v="${esc(m.v)}"><span class="disc ${MIX_ART[m.v] || discs(i)}"></span><span>${esc(m.t)}</span></button>`).join("")}</div>`;
+  } else if (src === "vk") {
+    h += `<div class="chips row1"><button class="chip" data-act="mywave" data-v="mywave">Рекомендации</button></div>`;
   } else {
     h += `<div class="chips row1">${SC_GENRES.map(([v, t], i) => `<button class="chip" data-act="scgenre-go" data-v="${i}">${esc(t)}</button>`).join("")}</div>`;
     h += `<div class="h">Основа эфира</div><div class="mixes">${SC_BASES.map(([v, t], i) =>
@@ -889,8 +1561,10 @@ function renderHome() {
 
 // cheap: only flips classes and text, so the hero canvas and scroll position survive
 function updateHome() {
+  if ($("#dkStage")) updateDeck();
   const sub = $("#heroSub");
   if (!sub) return;
+  queueMicrotask(paintHome);
   const src = S.source;
   const mine = isWave() && P.ctxSrc === src && cur();
   sub.textContent = heroSub();
@@ -909,6 +1583,9 @@ function updateHome() {
 }
 
 function renderRecent() {
+  // the deck cards show the latest liked covers: fill them in once the likes arrive
+  const covers = lib.liked.slice(0, 3).map(t => t.cover ? `<b style="background-image:url('${esc(t.cover)}')"></b>` : "").join("");
+  document.querySelectorAll("#dkStage .dk-covers").forEach(c => { if (c.innerHTML !== covers) c.innerHTML = covers; });
   const box = $("#recentRows");
   if (!box) return;
   lists.recent = lib.liked.slice(0, 6);
@@ -924,8 +1601,11 @@ $("#page-wave").addEventListener("click", e => {
   switch (b.dataset.act) {
     case "src": if (S.source !== v) { S.source = v; saveS(); renderHome(); buildSearch(); } break;
     case "tune": openTune(); break;
-    case "mywave": restart($(".hero"), "burst"); unlock(); if (P.ctx === "mywave" && P.ctxSrc === S.source && cur()) toggle(); else if (isWave() && P.ctxSrc === S.source && cur() && b.id === "heroPlay") toggle(); else playMyWave(S.source); break;
-    case "mix": unlock(); playMix(v); break;
+    case "accounts": openAccounts(); break;
+    case "login-ya": openAccounts(); yaLogin(); break;
+    case "login-sc": if (isAndroid) scLogin(); else { scHelp = true; openAccounts(); } break;
+    case "mywave": if (b.classList.contains("chip")) homeMood = "mywave"; restart($(".hero"), "burst"); unlock(); if (P.ctx === "mywave" && P.ctxSrc === S.source && cur()) toggle(); else if (isWave() && P.ctxSrc === S.source && cur() && b.id === "heroPlay") toggle(); else playMyWave(S.source); break;
+    case "mix": if (MOOD_PAL[v]) homeMood = v; unlock(); playMix(v); break;
     case "activity": unlock(); playActivity(lib.activities[+v]); break;
     case "scgenre-go": unlock(); S.scGenre = SC_GENRES[+v][0]; saveS(); startScWave("mywave", "Мой эфир"); updateHome(); break;
     case "scbase-go": unlock(); S.scBase = v; S.scGenre = null; saveS(); startScWave("mywave", "Мой эфир"); updateHome(); break;
@@ -941,6 +1621,7 @@ function openTune() { renderTune(); openSheet($("#tune")); }
 
 function renderTune() {
   const el = $("#tuneBody");
+  if (S.source === "vk") { el.innerHTML = `<p class="note">У ВК Музыки нет настроек эфира: он играет рекомендации ВК для вас. «Эфир по вайбу» в плеере подбирает похожее на конкретный трек.</p>`; return; }
   if (S.source === "ya") {
     const active = P.ctx === "mix" && P.mix === "custom";
     el.innerHTML = `<div class="cap">Своё настроение <span style="text-transform:none;letter-spacing:0;font-weight:400">— тяните точку</span></div>
@@ -1025,9 +1706,9 @@ const lists = { likes: [], search: [], recent: [], arpop: [], arall: [] };
 
 function rowHtml(t, list, i = -1) {
   const liked = isLiked(t), c = cur();
-  return `<div class="row ${c && c.key === t.key ? "cur" : ""}${i >= 0 && i < 14 ? " in" : ""}" ${i >= 0 && i < 14 ? `style="animation-delay:${i * 28}ms"` : ""} data-act="play" data-list="${list}" data-key="${esc(t.key)}">
+  return `<div class="row ${c && c.key === t.key ? "cur" : ""}${OFF.keys.has(t.key) ? " saved" : ""}${i >= 0 && i < 14 ? " in" : ""}" ${i >= 0 && i < 14 ? `style="animation-delay:${i * 28}ms"` : ""} data-act="play" data-list="${list}" data-key="${esc(t.key)}">
     <div class="cover row-c" ${coverStyle(t.cover)}>${c && c.key === t.key ? '<span class="eq"><i></i><i></i><i></i></span>' : ""}</div>
-    <div class="meta"><div class="t">${esc(t.title)}</div><div class="s"><span class="tag">${t.src === "ya" ? "ЯМ" : "SC"}</span><span>${esc(t.artist)}</span></div></div>
+    <div class="meta"><div class="t">${esc(t.title)}</div><div class="s"><span class="tag">${SRC_TAG[t.src]}</span><span>${esc(t.artist)}</span></div></div>
     <div class="d">${fmt(t.dur)}</div>
     <button class="heart ${liked ? "on" : ""}" data-act="like" data-key="${esc(t.key)}" aria-label="Нравится"><svg><use href="#i-heart${liked ? "-fill" : ""}"/></svg></button></div>`;
 }
@@ -1042,7 +1723,7 @@ function onRowsClick(e) {
   unlock();
   if (cur()?.key === t.key) return toggle();
   const name = b.dataset.list;
-  if (name === "arpop" || name === "arall") { const l = [...lists.arpop, ...lists.arall]; return playList(l, l.indexOf(t), "artist", AR.name); }
+  if (name === "arpop" || name === "arall") { const l = [...lists.arpop, ...lists.arall]; return playList(l, l.indexOf(t), AR.pl ? "playlist" : "artist", AR.name); }
   const list = name === "recent" ? lib.liked : lists[name];
   playList(list, list.indexOf(t), name === "search" ? "search" : "likes", name === "search" ? "Поиск" : "Любимое");
 }
@@ -1063,16 +1744,19 @@ let likesFilter = null, likesQuery = "", likesDirty = true, likesTimer;
 
 function buildLikes() {
   const el = $("#page-likes");
-  el.innerHTML = `<div class="h" style="margin-top:8px"><span style="font-size:24px">Любимое <small id="likesCount"></small></span>
-      <span style="display:flex;gap:6px"><button class="ib" id="likesShuffle" aria-label="Перемешать"><svg><use href="#i-shuffle"/></svg></button>
-      <button class="ib" id="likesPlay" aria-label="Слушать"><svg><use href="#i-play"/></svg></button></span></div>
-    <div class="search"><svg><use href="#i-search"/></svg><input id="likesQ" type="search" placeholder="Поиск в любимом" autocomplete="off"></div>
-    <div class="chips" id="likesFilters" style="margin-top:10px"></div>
+  el.innerHTML = `<div class="phead"><div class="kick">Ваша музыка</div><div class="ptitle">Любимое</div><div class="psub" id="likesCount"></div>
+      <div class="psub off" id="likesOff"></div>
+      <div class="pacts"><button class="glassbtn" id="likesSave" aria-label="Загрузить всё на телефон"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="glassbtn" id="likesShuffle" aria-label="Перемешать"><svg><use href="#i-shuffle"/></svg></button>
+      <button class="glassbtn big" id="likesPlay" aria-label="Слушать"><svg><use href="#i-play"/></svg></button></div></div>
+    <div class="moodtabs" id="likesFilters"></div>
+    <div class="search glass"><svg><use href="#i-search"/></svg><input id="likesQ" type="search" placeholder="Поиск в любимом" autocomplete="off"></div>
     <div class="rows" id="likesRows"></div>`;
   $("#likesQ").addEventListener("input", e => { likesQuery = e.target.value.trim().toLowerCase(); renderLikesList(); });
   $("#likesFilters").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (!b) return; likesFilter = b.dataset.v || null; renderLikesList(true); });
   $("#likesRows").addEventListener("click", onRowsClick);
   $("#likesPlay").addEventListener("click", () => { unlock(); playList(lists.likes, 0, "likes", "Любимое"); });
+  $("#likesSave").addEventListener("click", offAll);
   $("#likesShuffle").addEventListener("click", () => { unlock(); playList(shuffle(lists.likes), 0, "likes", "Любимое · вперемешку"); });
   renderLikesList();
 }
@@ -1082,12 +1766,13 @@ function renderLikesList(animate = false) {
   if (!rows) return;
   likesDirty = false;
   const n = s => lib.liked.filter(t => t.src === s).length;
-  $("#likesCount").textContent = `${lib.liked.length} ${plural(lib.liked.length)}`;
-  $("#likesFilters").innerHTML = [["", "Все"], ...(has("ya") ? [["ya", `Яндекс · ${n("ya")}`]] : []), ...(has("sc") ? [["sc", `SoundCloud · ${n("sc")}`]] : [])]
+  $("#likesCount").textContent = `${lib.liked.length} ${plural(lib.liked.length)}${lib.offline ? " · без сети" : ""}`;
+  offProgress();
+  $("#likesFilters").innerHTML = [["", "Все"], ...["ya", "sc", "vk"].filter(has).map(x => [x, `${SRC_NAME[x]} · ${n(x)}`])]
     .map(([v, t]) => `<button class="chip ${(likesFilter || "") === v ? "on" : ""}" data-v="${v}">${t}</button>`).join("");
   lists.likes = lib.liked.filter(t => (!likesFilter || t.src === likesFilter) &&
     (!likesQuery || t.title.toLowerCase().includes(likesQuery) || t.artist.toLowerCase().includes(likesQuery)));
-  rows.innerHTML = !has("ya") && !has("sc") ? `<div class="empty">Подключите Яндекс или SoundCloud — лайки из обоих сервисов соберутся здесь.</div>`
+  rows.innerHTML = !has("ya") && !has("sc") && !has("vk") ? `<div class="empty">Подключите Яндекс или SoundCloud — лайки из обоих сервисов соберутся здесь.</div>`
     : lib.loading && !lib.liked.length ? skeleton(8)
     : !lists.likes.length ? `<div class="empty">${likesQuery ? "Ничего не нашлось" : "Пока пусто"}</div>`
     : null;
@@ -1115,37 +1800,126 @@ function chunked(el, list, html) {
 
 let searchTimer, searchReq = 0;
 
+// ---- what the empty search screen shows (like the Android app): recent searches, your artists,
+// your Yandex playlists and genre tiles that start an endless stream of that genre
+const GENRES = [
+  ["Русский рэп", "genre:rusrap", "#E5383B", "#3A0B12"], ["Рэп", "genre:foreignrap", "#FFB43D", "#4A2508"],
+  ["Электроника", "genre:electronics", "#45E0B0", "#08302C"], ["Поп", "genre:pop", "#FF5CA8", "#4A0E30"],
+  ["Рок", "genre:rock", "#9FB4C8", "#1B2430"], ["Инди", "genre:indie", "#C8F53C", "#1F3A0C"],
+  ["Альтернатива", "genre:alternative", "#8F78FF", "#1C1250"], ["Танцевальная", "genre:dance", "#5BD6FF", "#0B2A52"],
+  ["R&B", "genre:rnb", "#FF8A5B", "#4A1A14"], ["Метал", "genre:metal", "#B0B0B8", "#141418"],
+  ["Джаз", "genre:jazz", "#FFCF7A", "#3A2208"], ["Саундтреки", "genre:soundtrack", "#7FD1FF", "#102A44"],
+];
+const SR = { genres: null, playlists: null, artists: [], pls: [] };
+const shist = () => store.get("shist", []);
+function saveQuery(q) { q = (q || "").trim(); if (q.length < 2) return; store.set("shist", [q, ...shist().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 10)); }
+const yaImg = (uri, size = 200) => uri ? "https://" + uri.replace("%%", `${size}x${size}`) : null;
+const plCover = p => yaImg(p?.cover?.uri || p?.cover?.itemsUri?.[0] || p?.ogImage);
+
+async function loadGenres() {
+  if (SR.genres || !acc.ya) return;
+  try {
+    const arr = await ya("rotor/stations/list?language=ru");
+    const l = (arr || []).map(x => x.station).filter(st => st?.id?.type === "genre" && !st.parentId).slice(0, 16).map((st, i) => {
+      const seed = "genre:" + st.id.tag, look = GENRES.find(g => g[1] === seed) || GENRES[i % GENRES.length];
+      const name = (st.name || st.id.tag); return [name[0].toUpperCase() + name.slice(1), seed, look[2], look[3]];
+    });
+    if (l.length) { SR.genres = l; if (!$("#searchQ")?.value.trim()) renderSearchHome(); }
+  } catch {}
+}
+async function loadMyPlaylists() {
+  if (SR.playlists || !acc.ya?.uid) return;
+  try {
+    const l = await ya(`users/${acc.ya.uid}/playlists/list`);
+    SR.playlists = (l || []).filter(p => p.kind != null);
+    if (!$("#searchQ")?.value.trim()) renderSearchHome();
+  } catch {}
+}
+function myArtists() {
+  const m = new Map();
+  for (const t of lib.liked) for (const a of (t.artists?.length ? t.artists : (t.artist || "").split(", ").filter(x => x && x !== "—").map(name => ({ name })))) {
+    const k = a.id || a.name, o = m.get(k) || { ...a, n: 0, cover: t.tiny || t.cover };
+    o.n++; m.set(k, o);
+  }
+  return [...m.values()].sort((x, y) => y.n - x.n).slice(0, 14);
+}
+const plCard = p => `<button class="sr-pl" data-pl="${esc(String(p.owner?.uid ?? p.uid))}:${esc(String(p.kind))}" data-title="${esc(p.title || "")}">
+  <span class="cv" ${plCover(p) ? `style="background-image:url('${esc(plCover(p))}')"` : ""}></span><span class="t">${esc(p.title || "Плейлист")}</span><span class="s">${p.trackCount ?? 0} ${plural(p.trackCount ?? 0)}</span></button>`;
+const arCirc = a => `<button class="sr-ar" ${a.id ? `data-artist="${esc(String(a.id))}"` : `data-q="${esc(a.name)}"`} data-name="${esc(a.name)}">
+  <span class="cv" ${a.cover ? `style="background-image:url('${esc(a.cover)}')"` : ""}>${a.cover ? "" : esc((a.name || "?").trim()[0].toUpperCase())}</span><span class="t">${esc(a.name)}</span></button>`;
+
+function renderSearchHome() {
+  const el = $("#searchHome");
+  if (!el) return;
+  const h = shist(), ars = myArtists(), ya = S.source === "ya";
+  const genres = SR.genres || GENRES;
+  el.innerHTML = `
+    ${h.length ? `<div class="sr-h"><span>Недавно искали</span><button data-act="clear-h">Очистить</button></div>
+      <div class="sr-chips">${h.map(q => `<span class="sr-chip"><button data-q="${esc(q)}">${esc(q)}</button><button class="x" data-rmq="${esc(q)}" aria-label="Убрать">×</button></span>`).join("")}</div>` : ""}
+    ${ars.length ? `<div class="sr-h"><span>Твои артисты</span></div><div class="sr-row">${ars.map(arCirc).join("")}</div>` : ""}
+    ${ya && SR.playlists?.length ? `<div class="sr-h"><span>Твои плейлисты</span></div><div class="sr-row">${SR.playlists.map(plCard).join("")}</div>` : ""}
+    ${ya ? `<div class="sr-h"><span>Жанры · эфир по жанру</span></div>
+      <div class="sr-genres">${genres.map(([t, seed, a, b]) => `<button class="sr-g" data-genre="${seed}" data-title="${esc(t)}" style="--a:${a};--b:${b}"><i></i><span>${esc(t)}</span></button>`).join("")}</div>` : ""}`;
+}
+
 function buildSearch() {
   const el = $("#page-search");
   const q = $("#searchQ")?.value || "";
-  el.innerHTML = `<div class="h" style="margin-top:8px"><span style="font-size:24px">Поиск</span></div>
-    <div class="seg"><button data-v="ya" class="${S.source === "ya" ? "on" : ""}">Яндекс</button><button data-v="sc" class="${S.source === "sc" ? "on" : ""}">SoundCloud</button></div>
-    <div class="search"><svg><use href="#i-search"/></svg><input id="searchQ" type="search" placeholder="Найти песню или исполнителя" autocomplete="off" enterkeyhint="search"></div>
+  el.innerHTML = `<div class="phead"><div class="kick">Яндекс · SoundCloud · ВК</div><div class="ptitle">Поиск</div><div class="psub">Песни, исполнители и плейлисты</div></div>
+    <div class="seg moodtabs">${["ya", "sc", "vk"].map(v => `<button data-v="${v}" class="${S.source === v ? "on" : ""}">${{ ya: "Яндекс", sc: "SoundCloud", vk: "ВК" }[v]}</button>`).join("")}</div>
+    <div class="search glass"><svg><use href="#i-search"/></svg><input id="searchQ" type="search" placeholder="Трек, артист, плейлист…" autocomplete="off" enterkeyhint="search"></div>
+    <div id="searchHome"></div>
     <div class="muted" id="searchStatus" style="margin:12px 2px 0"></div>
+    <div id="srArtists"></div><div id="srPlaylists"></div>
     <div class="rows" id="searchRows"></div>`;
   const input = $("#searchQ");
   input.value = q;
-  input.addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 450); });
-  input.addEventListener("keydown", e => { if (e.key === "Enter") { input.blur(); runSearch(); } });
+  input.addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 420); if (!input.value.trim()) runSearch(); });
+  input.addEventListener("keydown", e => { if (e.key === "Enter") { input.blur(); saveQuery(input.value); runSearch(); } });
   el.querySelector(".seg").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (!b) return; S.source = b.dataset.v; saveS(); buildSearch(); renderHome(); runSearch(); });
-  $("#searchRows").addEventListener("click", onRowsClick);
-  if (!has(S.source)) $("#searchStatus").textContent = (S.source === "ya" ? "Яндекс" : "SoundCloud") + " не подключён — откройте «Аккаунты»";
+  $("#searchRows").addEventListener("click", e => { if (e.target.closest('[data-act="play"]')) saveQuery($("#searchQ").value); onRowsClick(e); });
+  el.addEventListener("click", onSearchClick);
+  if (!has(S.source)) $("#searchStatus").textContent = SRC_NAME[S.source] + " — не подключено, откройте «Аккаунты»";
   else if (lists.search.length && q) $("#searchRows").innerHTML = lists.search.map(t => rowHtml(t, "search")).join("");
+  $("#searchHome").hidden = !!q.trim();
+  renderSearchHome();
+  if (S.source === "ya") { loadGenres(); loadMyPlaylists(); }
+}
+
+function onSearchClick(e) {
+  const q = e.target.closest("[data-q]"), rm = e.target.closest("[data-rmq]"), ar = e.target.closest("[data-artist]");
+  const pl = e.target.closest("[data-pl]"), g = e.target.closest("[data-genre]");
+  if (e.target.closest('[data-act="clear-h"]')) { store.set("shist", []); renderSearchHome(); return; }
+  if (rm) { store.set("shist", shist().filter(x => x !== rm.dataset.rmq)); renderSearchHome(); return; }
+  if (ar) { saveQuery($("#searchQ").value); openArtist(ar.dataset.artist, ar.dataset.name || ar.textContent.trim()); return; }
+  if (pl) { saveQuery($("#searchQ").value); const [uid, kind] = pl.dataset.pl.split(":"); openPlaylist(uid, kind, pl.dataset.title); return; }
+  if (g) { if (!acc.ya) { openAccounts(); return; } unlock(); startYaWave([g.dataset.genre], "mix", g.dataset.genre, "Жанр · " + g.dataset.title); return; }
+  if (q && !q.closest("#searchRows")) { $("#searchQ").value = q.dataset.q; runSearch(); }
 }
 
 async function runSearch() {
   const q = $("#searchQ").value.trim(), src = S.source, req = ++searchReq;
   const status = $("#searchStatus"), rows = $("#searchRows");
-  if (q.length < 2 || !has(src)) { if (!q) { rows.innerHTML = ""; status.textContent = ""; } return; }
+  $("#searchHome").hidden = !!q;
+  if (!q) { rows.innerHTML = ""; status.textContent = ""; $("#srArtists").innerHTML = ""; $("#srPlaylists").innerHTML = ""; renderSearchHome(); return; }
+  if (q.length < 2 || !has(src)) return;
   status.textContent = "Ищу…";
   try {
-    let list;
-    if (src === "ya") list = ((await ya(`search?text=${encodeURIComponent(q)}&type=track&page=0&nocorrect=false`))?.tracks?.results || []).map(yaTrack).filter(Boolean);
+    let list, artists = [], pls = [];
+    if (src === "vk") list = ((await vk("audio.search", { q, count: 60, auto_complete: 1 }))?.items || []).map(vkTrack).filter(Boolean);
+    else if (src === "ya") {
+      const r = await ya(`search?text=${encodeURIComponent(q)}&type=all&page=0&nocorrect=false`);
+      list = (r?.tracks?.results || []).map(yaTrack).filter(Boolean);
+      artists = (r?.artists?.results || []).slice(0, 12).map(a => ({ id: String(a.id), name: a.name, cover: yaImg(a.cover?.uri) }));
+      pls = (r?.playlists?.results || []).slice(0, 12);
+    }
     else list = ((await sc(`search/tracks?q=${encodeURIComponent(q)}&limit=40`)).collection || []).map(scTrack).filter(Boolean);
     if (req !== searchReq) return;
     lists.search = list;
-    status.textContent = list.length ? `${src === "ya" ? "Яндекс" : "SoundCloud"} · ${list.length} ${plural(list.length)}` : "Ничего не нашлось";
-    rows.innerHTML = list.map((t, i) => rowHtml(t, "search", i)).join("");
+    status.textContent = list.length || artists.length ? `${SRC_NAME[src]} · ${list.length} ${plural(list.length)}` : "Ничего не нашлось";
+    $("#srArtists").innerHTML = artists.length ? `<div class="sr-h"><span>Артисты</span></div><div class="sr-row">${artists.map(arCirc).join("")}</div>` : "";
+    $("#srPlaylists").innerHTML = pls.length ? `<div class="sr-h"><span>Плейлисты</span></div><div class="sr-row">${pls.map(plCard).join("")}</div>` : "";
+    rows.innerHTML = (list.length && (artists.length || pls.length) ? `<div class="sr-h"><span>Треки</span></div>` : "") + list.map((t, i) => rowHtml(t, "search", i)).join("");
   } catch (e) { if (req === searchReq) status.textContent = "Поиск не удался: " + e.message; }
 }
 
@@ -1154,7 +1928,24 @@ async function runSearch() {
 const pl = $("#player");
 let shownKey = null, coverFront = "A";
 
+// the card is the colour of the station that plays, else of the cover
+function paintCard() {
+  const card = $("#plCard"), t = cur();
+  if (!card || !t) return;
+  const st = P.ctx !== "vibe" && STATIONS.find(s => stPlaying(s));
+  let bg, a, b;
+  if (st) { bg = st.bg; a = st.a; b = st.b; }
+  else {
+    const c = viz.target;
+    bg = toHex(c.map(v => v * 0.45)); a = toHex(c.map(v => Math.min(255, v * 1.1 + 20))); b = toHex([c[2] * 0.8 + 30, c[0] * 0.5, c[1] * 0.7 + 20]);
+  }
+  const k = bg + a + b;
+  if (card._k === k) return;
+  card._k = k;
+  for (const el of [card, $("#plDeck")]) { el.style.setProperty("--pc-bg", bg); el.style.setProperty("--pc-a", a); el.style.setProperty("--pc-b", b); }
+}
 function renderPlayer() {
+  paintAccent();
   document.body.classList.toggle("is-playing", playing());
   const t = cur();
   $("#mini").hidden = !t;
@@ -1183,7 +1974,7 @@ function renderPlayer() {
     viz.bpm = 84 + (hash(t.key) % 48);
     if (lyricsOpen) loadLyrics();
   }
-  const tags = [`<span class="pill">${t.src === "ya" ? "Яндекс" : "SoundCloud"}</span>`];
+  const tags = [`<span class="pill">${SRC_NAME[t.src]}</span>`];
   if (t.genre) tags.push(`<span class="pill">${esc(t.genre)}</span>`);
   if (t.year) tags.push(`<span class="pill">${t.year}</span>`);
   if (t.hasLyrics) tags.push(`<button class="pill ${lyricsOpen ? "on" : ""}" data-act="lyrics"><svg><use href="#i-lyrics"/></svg>Текст</button>`);
@@ -1203,6 +1994,9 @@ function renderPlayer() {
   $("#plVibe").classList.toggle("on", vibeOn);
   $("#vibeSub").textContent = vibeOn ? "Играет: похожее на этот трек" : `Похожее по звучанию на «${t.title}»`;
   $("#plVibe .vibe-go").textContent = vibeOn ? "Играет" : "Запустить";
+  $("#plVibe").setAttribute("aria-label", vibeOn ? "Играет эфир по вайбу" : "Эфир по вайбу");
+  paintCard();
+  renderSaveBtn();
   updateHome();
 }
 
@@ -1240,8 +2034,41 @@ seek.addEventListener("change", () => {
 });
 
 $("#miniPlay").addEventListener("click", toggle);
-$("#miniNext").addEventListener("click", () => next());
-$("#miniOpen").addEventListener("click", openPlayer);
+// the capsule: tap or pull up the track to open the player, swipe it sideways for next / previous
+(() => {
+  const top = $("#mini"), text = () => $("#miniOpen .mini-text"), capsule = $("#capsule");
+  let x0 = null, y0 = 0, dx = 0, dy = 0, mode = null;
+  top.addEventListener("pointerdown", e => {
+    if (e.target.closest("#miniPlay")) return;
+    x0 = e.clientX; y0 = e.clientY; dx = dy = 0; mode = null;
+    try { top.setPointerCapture(e.pointerId); } catch {}
+  });
+  top.addEventListener("pointermove", e => {
+    if (x0 == null) return;
+    dx = e.clientX - x0; dy = e.clientY - y0;
+    if (!mode && Math.hypot(dx, dy) > 8) mode = Math.abs(dx) > Math.abs(dy) ? "side" : dy < 0 ? "up" : "none";
+    const tx = text();
+    if (mode === "side") { tx.style.transition = "none"; tx.style.transform = `translateX(${dx * 0.8}px)`; tx.style.opacity = String(1 - Math.min(0.8, Math.abs(dx) / 140)); }
+    if (mode === "up") { capsule.classList.add("lift"); capsule.style.transform = `translateY(${Math.max(-60, dy * 0.35)}px)`; }
+  });
+  const end = () => {
+    if (x0 == null) return;
+    x0 = null;
+    const tx = text();
+    capsule.classList.remove("lift"); capsule.style.transform = "";
+    if (!mode) { openPlayer(); return; }
+    if (mode === "up") { if (dy < -40) openPlayer(); return; }
+    if (mode !== "side") return;
+    tx.style.transition = "";
+    if (Math.abs(dx) > 50 && cur()) {
+      const fwd = dx < 0;
+      tx.style.transform = `translateX(${fwd ? -160 : 160}px)`; tx.style.opacity = "0";
+      setTimeout(() => { tx.style.transition = "none"; tx.style.transform = ""; tx.style.opacity = ""; requestAnimationFrame(() => { tx.style.transition = ""; }); fwd ? next() : prev(); }, 200);
+    } else { tx.style.transform = ""; tx.style.opacity = ""; }
+  };
+  top.addEventListener("pointerup", end);
+  top.addEventListener("pointercancel", () => { x0 = null; const tx = text(); tx.style.transition = ""; tx.style.transform = ""; tx.style.opacity = ""; capsule.classList.remove("lift"); capsule.style.transform = ""; });
+})();
 $("#plPlay").addEventListener("click", toggle);
 $("#plNext").addEventListener("click", () => next());
 $("#plPrev").addEventListener("click", prev);
@@ -1250,22 +2077,91 @@ $("#plRepeat").addEventListener("click", () => { P.repeat = !P.repeat; audio.loo
 $("#plLike").addEventListener("click", () => { toggleLike(cur()); const b = $("#plLike"); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); });
 $("#plClose").addEventListener("click", closePlayer);
 $("#plVibe").addEventListener("click", startVibe);
+$("#plSave").addEventListener("click", () => saveMp3(cur()));
 $("#lyricsBtn").addEventListener("click", () => setLyrics(!lyricsOpen));
 $("#plTags").addEventListener("click", e => { if (e.target.closest("[data-act=lyrics]")) setLyrics(!lyricsOpen); });
 
 let playerOpen = false, swiping = false;
+// the player grows out of the capsule: its clip starts as the capsule's pill and opens to the whole screen;
+// closing shrinks it back into the capsule. Closed, it is display:none, so nothing can peek out below
+// dy: how far the player is dragged down — the clip is in the player's own coordinates, so the capsule
+// sits dy higher there; the player then shrinks into the capsule from where the finger left it, no jump back up
+function capClip(dy = 0) {
+  const c = $("#capsule").getBoundingClientRect(), W = innerWidth, H = pl.offsetHeight || innerHeight;
+  if (!c.width) return `inset(${H}px 0px 0px 0px)`;
+  const top = Math.max(0, c.top - dy), bot = Math.max(0, H - (c.bottom - dy));
+  return `inset(${top}px ${Math.max(0, W - c.right)}px ${bot}px ${c.left}px round ${Math.min(c.height / 2, 30)}px)`;
+}
+const PL_EASE = "cubic-bezier(.2,.9,.25,1)";
+const plInStop = () => $("#plIn").getAnimations().forEach(a => a.cancel());
+// where the capsule's middle is, seen from the middle of the player (dy: how far the player is dragged down)
+function capOffset(dy = 0) {
+  const c = $("#capsule").getBoundingClientRect(), H = pl.offsetHeight || innerHeight;
+  return c.width ? (c.top + c.height / 2) - dy - H / 2 : H / 2;
+}
+// the cover flies between the capsule and the player: a copy on top of everything moves from one place to the
+// other, the real covers hide while it is in the air
+function flyCover(from, to, fromR, toR, ms) {
+  const t = cur(), img = t?.big || t?.cover;
+  if (!img || !from?.width || !to?.width) return null;
+  const el = document.createElement("div");
+  el.className = "cover-fly";
+  el.style.cssText = `left:${to.left}px;top:${to.top}px;width:${to.width}px;height:${to.height}px;background-image:url('${img}')`;
+  document.body.appendChild(el);
+  const k = from.width / to.width;
+  const a = el.animate([
+    { transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${k})`, borderRadius: `${fromR / k}px` },
+    { transform: "none", borderRadius: `${toR}px` },
+  ], { duration: ms, easing: PL_EASE, fill: "forwards" });
+  a.finished.catch(() => {}).then(() => el.remove());
+  return a;
+}
+const coverR = r => S.look.cover === "square" ? 18 : r.width / 2;
+function hideCovers(on) { for (const el of [$("#plCover"), $("#miniCover")]) el.style.visibility = on ? "hidden" : ""; }
 function openPlayer() {
+  if (playerOpen) return;
+  const from = $("#miniCover").getBoundingClientRect();
   playerOpen = true;
+  clearTimeout(closePlayer.t);
+  plInStop();
   pl.hidden = false;
-  restart(pl, "stagger");
+  pl.classList.remove("drag");
+  pl.style.transition = "none";
+  pl.style.transform = "";
+  pl.style.opacity = "0";
+  pl.style.clipPath = capClip();
   renderPlayer(); onTime();
-  requestAnimationFrame(() => requestAnimationFrame(() => pl.classList.add("open")));
+  void pl.offsetWidth;
+  const to = coverEl.getBoundingClientRect();
+  if (flyCover(from, to, 14, coverR(to), 520)) { hideCovers(true); clearTimeout(openPlayer.t); openPlayer.t = setTimeout(() => hideCovers(false), 520); }
+  // the pill first takes the capsule's place (fades in over it), then opens up; the content grows out of the capsule
+  pl.style.transition = `clip-path .5s ${PL_EASE}, transform .45s ${PL_EASE}, opacity .14s linear`;
+  pl.style.opacity = "1";
+  pl.style.clipPath = "inset(0px 0px 0px 0px round 0px)";
+  pl.classList.add("open");
+  $("#plIn").animate([{ opacity: 0, transform: "translateY(40px)" }, { opacity: 1, transform: "none" }],
+    { duration: 420, delay: 120, easing: PL_EASE, fill: "backwards" });
+  $("#plRings").animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: 700 });
 }
 function closePlayer() {
+  if (!playerOpen) return;
   playerOpen = false;
+  const m = /translateY\((-?[\d.]+)px\)/.exec(pl.style.transform || ""), dy = m ? +m[1] : 0;
+  const from = coverEl.getBoundingClientRect(), to = $("#miniCover").getBoundingClientRect();
+  clearTimeout(openPlayer.t);
+  if (flyCover(from, to, coverR(from), 14, 420)) hideCovers(true);
   pl.classList.remove("open", "drag");
-  pl.style.transform = "";
-  setTimeout(() => { if (!playerOpen) pl.hidden = true; }, 560);
+  // the clip shrinks into the capsule, the content shrinks and flies into it too, and over the last stretch the
+  // whole player melts away so the real capsule shows through — no empty pill, nothing pops in at the end
+  pl.style.transition = `clip-path .42s ${PL_EASE}, opacity .26s linear .06s`;
+  pl.style.clipPath = capClip(dy);
+  pl.style.opacity = "0";
+  plInStop();
+  $("#plIn").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: "ease-out", fill: "forwards" });
+  closePlayer.t = setTimeout(() => {
+    if (playerOpen) return;
+    pl.hidden = true; pl.style.clipPath = ""; pl.style.transition = ""; pl.style.transform = ""; pl.style.opacity = ""; plInStop(); hideCovers(false);
+  }, 440);
 }
 
 // gestures: drag the player down to close it; swipe the cover sideways for next / previous; double-tap it to like
@@ -1278,9 +2174,9 @@ function closePlayer() {
   pl.addEventListener("touchmove", e => {
     if (mode === "none") return;
     const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
-    if (!mode && Math.hypot(dx, dy) > 8) mode = Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? "down" : "none") : e.target.closest("#plStage") ? "side" : "none";
+    if (!mode && Math.hypot(dx, dy) > 8) mode = Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? "down" : "none") : e.target.closest("#plCard") ? "side" : "none";
     if (mode === "down") { pl.classList.add("drag"); pl.style.transform = `translateY(${Math.max(0, dy)}px)`; }
-    if (mode === "side") swiping = true, $("#plCover").style.translate = `${dx * 0.35}px 0`;
+    if (mode === "side") { swiping = true; const c = $("#plCard"); c.style.transition = "none"; c.style.transform = `translateX(${dx}px) rotate(${dx / 24}deg)`; }
   }, { passive: true });
   pl.addEventListener("touchend", e => {
     const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0, v = dy / Math.max(1, Date.now() - t0);
@@ -1288,8 +2184,19 @@ function closePlayer() {
       if (dy > 120 || v > 0.6) closePlayer();
       else { pl.classList.remove("drag"); pl.style.transform = ""; }
     } else if (mode === "side") {
-      swiping = false; $("#plCover").style.translate = "";
-      if (dx < -60) next(); else if (dx > 60) prev();
+      swiping = false;
+      const c = $("#plCard"), go = dx < -70 ? -1 : dx > 70 ? 1 : 0;
+      if (!go) { c.style.transition = ""; c.style.transform = ""; }
+      else {
+        // the card flies off like on the deck, the next one rises from underneath
+        c.style.transition = "transform .22s ease-in, opacity .22s"; c.style.transform = `translateX(${go * innerWidth * 1.2}px) rotate(${go * 18}deg)`;
+        setTimeout(() => {
+          if (go < 0) next(); else prev();
+          c.style.transition = "none"; c.style.transform = "translateY(26px) scale(.92)"; c.style.opacity = "0";
+          void c.offsetWidth;
+          c.style.transition = ""; c.style.transform = ""; c.style.opacity = "";
+        }, 220);
+      }
     } else if (!mode && e.target.closest("#plCover")) {
       if (Date.now() - lastTap < 320) { const t = cur(); if (t && !isLiked(t)) toggleLike(t); heartBurst(); lastTap = 0; }
       else lastTap = Date.now();
@@ -1326,7 +2233,7 @@ function tintFrom(t) {
         r += d[i] * wt; g += d[i + 1] * wt; b += d[i + 2] * wt; w += wt;
       }
       viz.target = lift([r / w, g / w, b / w]);
-      if (cur()?.key === t.key) { document.documentElement.style.setProperty("--accent", viz.target.map(Math.round).join(", ")); if (S.look.accent === "cover" || S.look.bg === "cover") applyLook(); }
+      if (cur()?.key === t.key) { document.documentElement.style.setProperty("--accent", viz.target.map(Math.round).join(", ")); if (S.look.accent === "cover" || S.look.bg === "cover") applyLook(); paintHome(); paintCard(); }
     } catch {}
   };
   img.src = "/api/img?u=" + encodeURIComponent(url);
@@ -1386,7 +2293,7 @@ function crunch(c0, c1, sr) {
 }
 
 async function analyze(t) {
-  if (!t || t.src !== "ya" || !t._direct || S.viz === false || ana.key === t.key) return;
+  if (!t || t.src !== "ya" || !t._direct || t._direct.startsWith("blob:") || S.viz !== true || ana.key === t.key) return;
   ana.key = t.key; ana.low = null;
   try {
     const r = await fetch("/api/pipe?u=" + encodeURIComponent(t._direct));
@@ -1467,21 +2374,168 @@ function updateBars(t) {
 // dust that flies out of the cover; bass pushes it faster
 const dust = Array.from({ length: 70 }, () => ({ a: Math.random() * Math.PI * 2, r: Math.random(), v: 0.2 + Math.random() * 0.8, s: 0.6 + Math.random() * 1.6 }));
 
+// «Мой эфир» is a living nebula. Four colour schemes, picked by what plays: calm mixes are icy blue,
+// energetic ones a red supernova, fresh ones an aurora, the rest deep space. Three layers of ragged gas
+// drift and turn on their own; every star has its own orbit, wobble and twinkle, some drift with the gas,
+// now and then one flares. On the beat a ripple runs out and reaches each star with its own delay.
+const NEB = {
+  space: { fog: ["#1b1464", "#5b2a9c", "#b8327e", "#2a6fd6"], stars: ["#9fd0ff", "#e7c6ff", "#ff8cc6", "#ffffff"] },
+  aurora: { fog: ["#0b3d3a", "#11a37f", "#2bc4d4", "#6a3fc8"], stars: ["#a8ffe6", "#7fe3ff", "#d6b8ff", "#ffffff"] },
+  nova: { fog: ["#3a0f1f", "#c2412d", "#ff8a3d", "#d43b7a"], stars: ["#ffe2a8", "#ffb38a", "#ff9ad0", "#ffffff"] },
+  ice: { fog: ["#071a3a", "#1f4fb8", "#3aa0ff", "#7fd8ff"], stars: ["#bfe3ff", "#7fb8ff", "#e6f4ff", "#ffffff"] },
+};
+const MIX_SCHEME = {
+  mywave: "space", favorite: "space", foreign: "space", sad: "space", evening: "space",
+  active: "nova", party: "nova", popular: "nova", drive: "nova",
+  fun: "aurora", discover: "aurora", dig: "aurora", rusnew: "aurora", ru: "aurora",
+  calm: "ice", focus: "ice", instrumental: "ice", rain: "ice",
+};
+const SC_SCHEME = { lofi: "ice", ambient: "ice", jazz: "ice", phonk: "nova", trap: "nova", techno: "nova", "drum and bass": "nova", "hip hop": "nova", "русский рэп": "nova", house: "aurora", electronic: "aurora", indie: "aurora", pop: "aurora", hyperpop: "aurora" };
+function heroScheme() {
+  const here = P.ctxSrc === S.source;
+  if (S.source === "sc") return SC_SCHEME[S.scGenre] || "space";
+  if (S.source === "vk") return "space";
+  if (here && P.ctx === "mix" && P.mix && MIX_SCHEME[P.mix]) return MIX_SCHEME[P.mix];
+  if (here && (P.ctx === "mywave" || P.ctx === "vibe") && cur()) return "space";
+  return MIX_SCHEME[homeMood] || "space";
+}
+
+function nebNoise(seed) {
+  const P2 = new Uint8Array(512); let q = seed;
+  const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  const p = Array.from({ length: 256 }, (_, i) => i).sort(() => r() - 0.5);
+  for (let i = 0; i < 512; i++) P2[i] = p[i & 255];
+  const g = new Float32Array(256).map(() => r()), f = t => t * t * (3 - 2 * t), v = (x, y) => g[P2[(P2[x & 255] + y) & 255]];
+  return (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = f(x - xi), yf = f(y - yi), A = v(xi, yi), B = v(xi + 1, yi), C = v(xi, yi + 1), D = v(xi + 1, yi + 1); return A + (B - A) * xf + (C - A) * yf + (A - B - C + D) * xf * yf; };
+}
+const nebFbm = (n, x, y) => { let s2 = 0, a2 = 0.5, f = 1; for (let o = 0; o < 4; o++) { s2 += n(x * f, y * f) * a2; f *= 2.03; a2 *= 0.5; } return s2; };
+// one ragged patch of gas, coloured along the scheme (built once per scheme, then only moved)
+function nebCloud(seed, cols, size = 120) {
+  const n = nebNoise(seed), m = nebNoise(seed * 7 + 3), c = document.createElement("canvas");
+  c.width = c.height = size;
+  const x = c.getContext("2d"), img = x.createImageData(size, size), C = cols.map(hexRgb3);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const u = i / size, v = j / size, rr = Math.hypot(u - 0.5, v - 0.5) * 2;
+    const wx = nebFbm(n, u * 3 + 5, v * 3) * 2, wy = nebFbm(n, u * 3, v * 3 + 9) * 2, dens = nebFbm(n, u * 3 + wx, v * 3 + wy), edge = Math.max(0, 1 - rr);
+    const al = Math.max(0, dens - 0.38) * 3.4 * edge * edge;
+    const hue = Math.min(0.999, Math.max(0, nebFbm(m, u * 2 + wx * 0.5, v * 2) * 1.6 - 0.3)) * (C.length - 1), i0 = Math.floor(hue), fr = hue - i0, a0 = C[i0], a1 = C[Math.min(C.length - 1, i0 + 1)], k = (j * size + i) * 4;
+    img.data[k] = a0[0] + (a1[0] - a0[0]) * fr; img.data[k + 1] = a0[1] + (a1[1] - a0[1]) * fr; img.data[k + 2] = a0[2] + (a1[2] - a0[2]) * fr; img.data[k + 3] = Math.min(255, al * 255);
+  }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+const nebCache = {};
+function nebLayers(key) {
+  if (!nebCache[key]) { const f = NEB[key].fog, sd = { space: 11, aurora: 42, nova: 73, ice: 104 }[key]; nebCache[key] = [nebCloud(sd, f), nebCloud(sd + 46, f.slice().reverse()), nebCloud(sd + 80, [f[0], f[3], f[2]])]; }
+  return nebCache[key];
+}
+const rnd2 = (a2, b2) => a2 + Math.random() * (b2 - a2);
+const nebStars = Array.from({ length: 520 }, () => {
+  const arm = Math.floor(Math.random() * 3), rr = Math.pow(Math.random(), 0.75);
+  return { a: arm * 2.09 + rr * 5 + rnd2(-0.6, 0.6), r: rr, spd: rnd2(0.4, 1.8) * (Math.random() < 0.15 ? -0.6 : 1), wa: rnd2(0.005, 0.035), wf: rnd2(0.2, 1.4), wp: rnd2(0, 6.28),
+    tf: rnd2(0.4, 3.2), tp: rnd2(0, 6.28), tpow: rnd2(1, 6), s: Math.pow(Math.random(), 2.2) * 2.2 + 0.35, c: Math.floor(Math.random() * 4), drift: Math.random() < 0.33,
+    dx: rnd2(-1, 1), dy: rnd2(-1, 1), lag: rnd2(0, 0.18), gain: rnd2(0.3, 1.3), flash: 0 };
+});
+const neb = { key: null, prev: null, mix: 1, waves: [], flares: [], armed: true, lastHigh: 0, last: 0, starRgb: NEB.space.stars.map(hexRgb3),
+  rot: 0, lv: 0, spread: 0.45 };
+
+// the backdrop drifts up slower than the page, fades as you scroll, and sits back on the other tabs
+function placeNebula() {
+  const c = $("#heroRings"), page = $("#page-" + S.tab);
+  if (!c || !page) return;
+  const y = page.scrollTop, base = S.tab === "wave" ? 1 : 0.5;
+  put(c, "transform", `translate3d(0, ${(-y * 0.5).toFixed(1)}px, 0)`);
+  put(c, "opacity", (base * Math.max(0, Math.min(1, 1 - y / 460))).toFixed(3));
+}
+
 function drawHero(t) {
   const c = $("#heroRings");
   if (!c) return;
-  const d = fitCanvas(c), x = c.getContext("2d"), w = c.width, h = c.height, cx = w / 2, cy = h / 2;
+  const d = fitCanvas(c), x = c.getContext("2d"), w = c.width, h = c.height;
   if (!w || !h) return;
-  x.clearRect(0, 0, w, h);
+  const dt = Math.min(0.05, t - neb.last || 0.016);
+  neb.last = t;
+  const key = heroScheme();
+  if (key !== neb.key) { neb.prev = neb.key; neb.key = key; neb.mix = neb.prev ? 0 : 1; if (S.look.accent === "vibe") applyLook(); }
+  neb.mix = Math.min(1, neb.mix + dt / 1.4);                         // schemes cross-fade
+  const target = NEB[key].stars.map(hexRgb3);
+  neb.starRgb.forEach((p, i) => { for (let k = 0; k < 3; k++) p[k] += (target[i][k] - p[k]) * 0.05; });
   const mine = isWave() && P.ctxSrc === S.source && cur();
-  const lo = mine ? viz.low : 0, mi = mine ? viz.mid : 0;
-  const base = Math.min(w, h) * 0.36 * (1 + lo * 0.05);
-  for (let k = 0; k < 5; k++) {
-    const [ar, ag, ab] = S.look.accent === "cover" ? viz.color.map(Math.round) : accentRgb() || [242, 242, 242];
-    x.strokeStyle = `rgba(${ar},${ag},${ab},${(0.6 - k * 0.11).toFixed(3)})`;
-    x.lineWidth = d * (k ? 1 : 1.7);
-    ring(x, cx, cy, base * (1 + k * 0.07) + lo * k * 6 * d, t * (1 + mi), k, d * (3 + lo * 16 + mi * 6) * (1 + k * 0.3));
+  // everything that depends on «is it playing» eases over seconds, so a skip or a pause never jerks:
+  // the speed of the swirl, and the spread — at rest the stars gather into a loose cluster, with music they open up
+  const on = mine && playing() ? 1 : 0;
+  neb.lv += (on - neb.lv) * Math.min(1, dt / 2.2);
+  neb.spread += ((on ? 1 : 0.42) - neb.spread) * Math.min(1, dt / 3.2);
+  neb.rot += dt * (0.55 + neb.lv * 0.45);
+  const Lv = neb.lv, spread = neb.spread, cx = w * 0.5, cy = h * 0.42, R = Math.hypot(w, h) * 0.6;
+
+  // ripples on kicks, random star flicks on hats (from the live beat)
+  const hit = mine ? viz.hit : 0, hi = mine ? viz.high : 0;
+  if (hit > 0.45 && neb.armed) { neb.armed = false; neb.waves.push({ t0: t, k: Math.min(1, hit) }); }
+  if (hit < 0.25) neb.armed = true;
+  if (hi - neb.lastHigh > 0.08) for (let i = 0; i < 22; i++) nebStars[Math.floor(Math.random() * nebStars.length)].flash = rnd2(0.6, 1);
+  neb.lastHigh = hi;
+  neb.waves = neb.waves.filter(q => t - q.t0 < 2.8);
+  if (S.look.motion !== "reduced" && Math.random() < dt * (0.5 + Lv * 1.5)) neb.flares.push({ s: nebStars[Math.floor(Math.random() * nebStars.length)], t0: t, life: rnd2(0.6, 1.4) });
+  neb.flares = neb.flares.filter(f => t - f.t0 < f.life);
+
+  x.globalCompositeOperation = "source-over";
+  x.clearRect(0, 0, w, h);
+  x.globalCompositeOperation = "lighter";
+  const pulse = neb.waves.reduce((m2, q) => m2 + Math.max(0, 1 - (t - q.t0) * 1.6) * q.k, 0);
+  const specs = [
+    { rot: t * 0.012, sx: 1.25, ox: Math.sin(t * 0.07) * 0.08, oy: Math.cos(t * 0.05) * 0.06, a: 1 },
+    { rot: -t * 0.018 + 1.7, sx: 1.05, ox: Math.cos(t * 0.09 + 1) * 0.12, oy: Math.sin(t * 0.06 + 2) * 0.1, a: 0.85 },
+    { rot: t * 0.007 + 3.1, sx: 1.55, ox: Math.sin(t * 0.04 + 4) * 0.1, oy: Math.sin(t * 0.08) * 0.08, a: 0.7 },
+  ];
+  const drawGas = (layers, alpha) => layers.forEach((img, i) => {
+    const sp = specs[i], size = R * 2 * sp.sx * (0.5 + spread * 0.5) * (1 + Math.sin(t * (0.11 + i * 0.05) + i) * 0.06 + pulse * 0.03);
+    x.save(); x.translate(cx + sp.ox * w, cy + sp.oy * h); x.rotate(sp.rot); x.scale(1, 0.78);
+    x.globalAlpha = Math.min(1, sp.a * alpha * (0.85 + pulse * 0.25)); x.drawImage(img, -size / 2, -size / 2, size, size); x.restore();
+  });
+  if (neb.prev && neb.mix < 1) drawGas(nebLayers(neb.prev), 1 - neb.mix);
+  drawGas(nebLayers(key), neb.mix);
+  x.globalAlpha = 1;
+
+  for (const p of nebStars) {
+    let px, py, rr;
+    const own = Math.pow(spread, 0.6 + (p.tpow - 1) / 5 * 0.9);     // each star gathers in by its own amount
+    const churn = (1 - spread) * R * 0.05;                            // and the cluster slowly churns
+    if (p.drift) {
+      p.dx += Math.sin(p.dy * 3 + t * 0.12) * dt * 0.012; p.dy += Math.cos(p.dx * 3 - t * 0.09) * dt * 0.012;
+      const fx = (p.a * 0.15 + t * 0.005 * p.spd + p.dx * 0.05) % 1, fy = (p.r + t * 0.0025 * p.spd + p.dy * 0.05) % 1;
+      px = ((fx + 1) % 1) * w; py = ((fy + 1) % 1) * h;
+      px = cx + (px - cx) * (0.25 + own * 0.75); py = cy + (py - cy) * (0.25 + own * 0.75);
+    } else {
+      const ang = p.a + neb.rot * 0.012 * p.spd * (1.7 - p.r);
+      rr = p.r * R * 0.9 * (0.3 + own * 0.7) * (1 + Math.sin(t * p.wf * 0.6 + p.wp) * p.wa * 3);
+      px = cx + Math.cos(ang) * rr + Math.sin(t * p.wf * 0.8 + p.wp) * p.wa * w * (0.4 + own * 0.6);
+      py = cy + Math.sin(ang) * rr * 0.75 + Math.cos(t * p.wf * 0.6 + p.wp) * p.wa * h * 0.5 * (0.4 + own * 0.6);
+    }
+    px += Math.sin(t * 0.21 + p.wp * 3) * churn; py += Math.cos(t * 0.17 + p.tp * 2) * churn * 0.8;
+    rr = Math.hypot(px - cx, py - cy);
+    let bright = 0.25 + 0.75 * Math.pow((Math.sin(t * p.tf + p.tp) + 1) / 2, p.tpow);
+    for (const q of neb.waves) {
+      const age = t - q.t0 - p.lag; if (age < 0) continue;
+      const dd = rr - age * R * 0.55, g2 = Math.exp(-(dd * dd) / (2 * (R * 0.045) ** 2)) * q.k * p.gain * Math.max(0, 1 - age / 2.6) * 0.8;
+      bright += g2; px += (px - cx) / (rr + 1) * g2 * R * 0.02; py += (py - cy) / (rr + 1) * g2 * R * 0.02;
+    }
+    bright += p.flash; p.flash *= 0.88;
+    const col = neb.starRgb[p.c], al = Math.min(1, bright);
+    x.fillStyle = "rgba(" + (col[0] | 0) + "," + (col[1] | 0) + "," + (col[2] | 0) + "," + al.toFixed(3) + ")";
+    x.beginPath(); x.arc(px, py, p.s * d * (0.6 + al * 0.7), 0, 6.283); x.fill();
+    p._x = px; p._y = py;
   }
+  for (const f of neb.flares) {
+    if (f.s._x === undefined) continue;
+    const k = Math.sin(Math.PI * (t - f.t0) / f.life), col = neb.starRgb[f.s.c], len = (12 + 16 * k) * d;
+    const g = x.createRadialGradient(f.s._x, f.s._y, 0, f.s._x, f.s._y, len * 0.6);
+    g.addColorStop(0, "rgba(255,255,255," + (0.9 * k).toFixed(3) + ")"); g.addColorStop(1, "rgba(" + (col[0] | 0) + "," + (col[1] | 0) + "," + (col[2] | 0) + ",0)");
+    x.fillStyle = g; x.beginPath(); x.arc(f.s._x, f.s._y, len * 0.6, 0, 6.283); x.fill();
+    x.strokeStyle = "rgba(" + (col[0] | 0) + "," + (col[1] | 0) + "," + (col[2] | 0) + "," + (0.6 * k).toFixed(3) + ")"; x.lineWidth = d;
+    x.beginPath(); x.moveTo(f.s._x - len, f.s._y); x.lineTo(f.s._x + len, f.s._y); x.moveTo(f.s._x, f.s._y - len); x.lineTo(f.s._x, f.s._y + len); x.stroke();
+  }
+  x.globalCompositeOperation = "source-over";
 }
 
 function drawPlayer(t, dt) {
@@ -1491,10 +2545,12 @@ function drawPlayer(t, dt) {
   if (lyricsOpen) return;
   const style = S.look.vizStyle;
   if (style === "off") return;
-  const [r, g, b] = (accentRgb() && S.look.accent !== "mono" ? accentRgb() : viz.color).map(Math.round);
+  // drawn on the coloured card: a pale tint of the colour reads better than the colour itself
+  const [r, g, b] = (accentRgb() && S.look.accent !== "mono" ? accentRgb() : viz.color).map(v => Math.round(255 - (255 - v) * 0.4));
   const lo = viz.low, mi = viz.mid, hi = viz.high, hit = viz.hit;
   const cr = (coverBox().w || 200) / 2 * d * (1 + lo * 0.11 + hit * 0.06) * (S.look.cover === "square" ? 1.13 : 1);
   const room = Math.min(w / 2, h / 2) - cr;
+  if (style === "silk") { drawSilk(x, cx, cy, (coverBox().w || 200) / 2 * d, t, d, r, g, b); return; }
   if (style === "minimal") {
     x.strokeStyle = `rgba(${r},${g},${b},${(0.55 + hit * 0.4).toFixed(3)})`;
     x.lineWidth = d * (1.5 + lo * 2.5);
@@ -1564,11 +2620,19 @@ let lastFrame = 0, spin = 0, odd = false;
 function frame(ms) {
   requestAnimationFrame(frame);
   if (document.hidden) return;
+  // iOS leaves the home-indicator strip to the page under the app: keep it the colour of what is on screen
+  const paperOn = document.body.classList.contains("paper");
+  const under = playerOpen ? (paperOn ? "#ECE8E1" : "#0D0E12") : paperOn ? "#ECE8E1" : "#05040a";
+  if (under !== frame.under) { frame.under = under; const r = document.documentElement; r.style.background = document.body.style.background = under; r.style.setProperty("--under", under); nativeBar(paperOn, under); }
   // nothing animated on screen: skip the frame entirely; idle home ring: 30 fps is plenty
-  if (!playerOpen && S.tab !== "wave") return;
+
+  if (lyricsOpen && playerOpen && timed.length && !audio.paused) followLyrics(audio.currentTime * 1000);
+  if (ms - lastFrame < 30) return;
   odd = !odd;
-  if (!playerOpen && !playing() && viz.level < 0.02 && odd) return;
-  const t = ms / 1000, dt = Math.min(0.05, (ms - lastFrame) / 1000 || 0.016);
+  const still = !playing() && viz.level < 0.02;
+  if (still && (playerOpen ? ms - (frame.stillAt || 0) < 400 : odd)) return;
+  if (still) frame.stillAt = ms;
+  const t = ms / 1000, dt = Math.min(0.07, (ms - lastFrame) / 1000 || 0.033);
   lastFrame = ms;
   viz.level += ((playing() ? 1 : 0) - viz.level) * 0.05;
   for (let i = 0; i < 3; i++) viz.color[i] += (viz.target[i] - viz.color[i]) * 0.05;
@@ -1590,7 +2654,7 @@ function frame(ms) {
     put(glow1El, "opacity", ((0.35 + viz.low * 0.4 + viz.hit * 0.15) * gk).toFixed(2));
     put(glow1El, "scale", (1 + viz.low * 0.08).toFixed(3));
     put(glow2El, "opacity", (0.25 + viz.high * 0.35).toFixed(2));
-  } else if (S.tab === "wave") drawHero(t);
+  } else if (!document.body.classList.contains("paper") && S.look.stars !== false) { drawHero(t); placeNebula(); }
 }
 requestAnimationFrame(frame);
 
@@ -1619,20 +2683,26 @@ async function loadLyrics() {
   none("Загружаю текст…");
   const req = ++lyricsReq;
   try {
-    const r = await api(`/api/ya-lyrics?id=${encodeURIComponent(t.id)}&synced=${t.synced ? 1 : 0}`);
+    const r = await withTimeout(api(`/api/ya-lyrics?id=${encodeURIComponent(t.id)}&synced=1`), 12000, "timeout");
     if (req !== lyricsReq) return;
-    if (!r?.text) return none("Для этого трека текста нет");
-    const html = [];
-    for (const raw of r.text.replace(/\r/g, "").split("\n")) {
-      if (r.synced) {
-        const m = raw.match(/^\s*\[(\d+):(\d+(?:[.,]\d+)?)\]\s?(.*)$/);
-        if (!m) continue;
-        const ms = +m[1] * 60000 + parseFloat(m[2].replace(",", ".")) * 1000;
-        timed.push(ms);
-        html.push(`<div class="ln" data-ms="${ms}">${esc(m[3].trim() || "•")}</div>`);
-      } else html.push(`<div class="ln">${esc(raw || " ")}</div>`);
+    if (!r?.text) { t.hasLyrics = false; renderPlayer(); return none("Для этого трека текста нет"); }
+    const text = r.text.replace(/\r/g, "");
+    const isLrc = /^\s*\[\d+:\d+/m.test(text);
+    const lines = [];
+    for (const raw of text.split("\n")) {
+      if (!isLrc) { lines.push([null, raw]); continue; }
+      const stamps = [...raw.matchAll(/\[(\d+):(\d+(?:[.,]\d+)?)\]/g)];
+      if (!stamps.length) continue;
+      const words = raw.replace(/\[[^\]]*\]/g, "").trim();
+      for (const m of stamps) lines.push([+m[1] * 60000 + parseFloat(m[2].replace(",", ".")) * 1000, words]);
     }
-    wrap.classList.toggle("plain", !r.synced);
+    if (isLrc) lines.sort((a, b) => a[0] - b[0]);
+    const html = lines.map(([ms, w]) => {
+      if (ms == null) return `<div class="ln">${esc(w || " ")}</div>`;
+      timed.push(ms);
+      return `<div class="ln" data-ms="${ms}">${esc(w || "•")}</div>`;
+    });
+    wrap.classList.toggle("plain", !isLrc);
     box.innerHTML = html.join("");
     wrap.scrollTop = 0;
     followLyrics(audio.currentTime * 1000, true);
@@ -1644,8 +2714,12 @@ $("#lyricsIn").addEventListener("click", e => {
   if (ln && audio.duration) audio.currentTime = +ln.dataset.ms / 1000;
 });
 
+// a finger scrolling the text pauses the following for a few seconds
+let lyricsHand = 0;
+for (const ev of ["touchstart", "wheel"]) $("#lyrics").addEventListener(ev, () => { lyricsHand = Date.now(); }, { passive: true });
 function followLyrics(pos, force = false) {
   if (!lyricsOpen || !timed.length) return;
+  if (!force && Date.now() - lyricsHand < 3500) return;
   let idx = -1;
   for (let i = 0; i < timed.length; i++) if (timed[i] <= pos + 250) idx = i; else break;
   if (idx === activeLine && !force) return;
@@ -1668,35 +2742,181 @@ async function submitCode(input) {
   } catch (e) { toast("Код не подошёл: " + e.message); }
 }
 
+// ================================================================== sign-in on the phone itself
+// Yandex: sign-in by code. HUM gets a short code from Yandex, you open ya.ru/device, sign in there and type it;
+// HUM keeps asking the Worker until Yandex hands over the token (also when you come back to the app).
+const yaDev = { code: null, url: null, device: null, until: 0, interval: 5, timer: 0, msg: "" };
+async function yaLogin() {
+  try {
+    const r = await fetch("/api/ya-device", { method: "POST" }), j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    Object.assign(yaDev, { code: j.code, url: j.url, device: j.device, until: Date.now() + j.expires * 1000, interval: j.interval, msg: "" });
+    openAccounts();
+    yaPoll();
+  } catch (e) { toast("Яндекс: " + e.message); }
+}
+async function yaPoll() {
+  clearTimeout(yaDev.timer);
+  if (!yaDev.device) return;
+  if (Date.now() > yaDev.until) { yaDev.device = null; yaDev.msg = "Код истёк, нажмите «Войти» ещё раз"; refreshAccounts(); return; }
+  try {
+    const r = await fetch("/api/ya-device/token", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: yaDev.device }) });
+    const j = await r.json();
+    if (j.token) {
+      Object.assign(yaDev, { code: null, device: null, msg: "" });
+      tokens.ya = j.token; saveTokens();
+      toast("Яндекс подключён");
+      refreshAccounts();
+      connect();
+      return;
+    }
+    if (j.error) { yaDev.device = null; yaDev.msg = "Не получилось: " + j.error; refreshAccounts(); return; }
+  } catch {}
+  yaDev.timer = setTimeout(yaPoll, yaDev.interval * 1000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && yaDev.device) yaPoll(); });
+function yaLoginBox() {
+  if (yaDev.device && yaDev.code) return `<div class="login-box">
+      <div class="s">1. Откройте страницу Яндекса и войдите в свой аккаунт.<br>2. Введите там этот код:</div>
+      <div class="bigcode" data-act="yacopy">${esc(yaDev.code)}</div>
+      <div class="row2"><a class="btn" href="${esc(yaDev.url)}" target="_blank" rel="noopener">Открыть ya.ru/device</a><button class="btn sec" data-act="yacopy">Скопировать код</button></div>
+      <div class="s wait"><span class="spin"></span>Жду подтверждения от Яндекса… потом просто вернитесь в HUM</div></div>`;
+  return yaDev.msg ? `<div class="s" style="margin-top:8px">${esc(yaDev.msg)}</div>` : "";
+}
+
+// SoundCloud has no sign-in for other apps. In the Android app HUM opens soundcloud.com in its own window and picks up
+// the sign-in key after you log in. Elsewhere a bookmark run on soundcloud.com sends the key back to HUM (#sc=…).
+const SC_BOOKMARK = `javascript:(()=>{const m=document.cookie.match(/(?:^|; )oauth_token=([^;]+)/);if(!m){alert('Сначала войдите в SoundCloud');return}location.href='${location.origin}/#sc='+encodeURIComponent(m[1])})()`;
+let scHelp = false;
+function scLogin() {
+  if (isAndroid) {
+    const back = encodeURIComponent(location.origin + "/#sc-help");
+    location.href = `intent://sc#Intent;scheme=humlogin;package=ru.qdoza.hum;S.browser_fallback_url=${back};end`;
+    return;
+  }
+  scHelp = !scHelp; openAccounts();
+}
+function scLoginBox() {
+  if (!scHelp || acc.sc) return "";
+  return `<div class="login-box">
+    <div class="s">SoundCloud не даёт приложениям свой вход, поэтому ключ входа забирается с их сайта «закладкой»:</div>
+    <div class="s">1. Скопируйте закладку и сохраните её в браузере как новую закладку (в поле адреса вставьте скопированное).<br>
+      2. Откройте <a href="https://soundcloud.com/signin" target="_blank" rel="noopener">soundcloud.com</a> и войдите.<br>
+      3. На сайте SoundCloud откройте эту закладку — HUM откроется уже со входом.</div>
+    <div class="row2"><button class="btn" data-act="scmark">Скопировать закладку</button><a class="btn sec" href="https://soundcloud.com/signin" target="_blank" rel="noopener">Открыть SoundCloud</a></div>
+    <div class="s">На Android проще: в приложении HUM вход в SoundCloud открывается прямо внутри.</div></div>`;
+}
+// a key that came back from the Android sign-in window or the bookmark
+function takeScKey() {
+  const m = location.hash.match(/^#sc=([^&]+)$/);
+  if (location.hash === "#sc-help") { history.replaceState(null, "", "/"); scHelp = true; setTimeout(openAccounts, 300); return false; }
+  if (!m) return false;
+  history.replaceState(null, "", "/");
+  const v = decodeURIComponent(m[1]).trim();
+  if (!/^[\w.-]{10,}$/.test(v)) { toast("SoundCloud: ключ не подошёл"); return false; }
+  tokens.sc = v; saveTokens(); scHelp = false;
+  setTimeout(() => toast("SoundCloud подключён"), 400);
+  // Safari and the home-screen app keep separate storage: offer the transfer code like the desktop QR does
+  if (!isStandalone() && !isAndroid) makeHandoff().then(c => { handoffCode = c; openAccounts(); }).catch(() => {});
+  return true;
+}
+function copyText(t, done) {
+  const ok = () => toast(done);
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(t).then(ok, () => toast("Не удалось скопировать"));
+  else toast("Не удалось скопировать");
+}
+// re-draws the profile sheet only while it is open
+function refreshAccounts() { if (openSheetEl === $("#accounts")) openAccounts(); }
+
 function openAccounts() {
   const row = (src, name, title) => {
     const a = acc[src];
     return `<div class="acc"><div class="row1"><div><div class="t">${title}</div><div class="s">${a ? esc(a.name) : tokens[src] ? "проверяю вход…" : "не подключён"}</div></div>
-      ${a || tokens[src] ? `<button class="btn sec" data-act="logout" data-v="${src}">Выйти</button>` : ""}</div>
+      ${a || tokens[src] ? `<button class="btn sec" data-act="logout" data-v="${src}">Выйти</button>` : `<button class="btn" data-act="login" data-v="${src}">Войти</button>`}</div>
+      ${src === "ya" ? yaLoginBox() : src === "sc" ? scLoginBox() : ""}
       <details><summary>Ввести токен вручную</summary><input class="field" data-token="${src}" placeholder="${name}" autocomplete="off" autocapitalize="off" spellcheck="false">
       <button class="btn" data-act="save" data-v="${src}">Сохранить</button></details></div>`;
   };
   const code = handoffCode ? `<div class="acc"><div class="t">Код для HUM на экране «Домой»</div>
       <div class="bigcode">${handoffCode.slice(0, 5)} ${handoffCode.slice(5)}</div>
       <div class="s">Эта страница открыта в Safari, а у приложения на экране «Домой» своё хранилище. Откройте HUM с экрана «Домой» и введите этот код в «Аккаунтах». Код действует 30 минут, один раз.</div></div>` : "";
-  $("#accountsBody").innerHTML = code + row("ya", "OAuth-токен Яндекса", "Яндекс") + row("sc", "oauth_token SoundCloud", "SoundCloud") +
+  const vkRow = acc.vk || tokens.vk
+    ? `<div class="acc"><div class="row1"><div><div class="t">ВК Музыка <span class="tag">beta</span></div><div class="s">${acc.vk ? esc(acc.vk.name) : "проверяю вход…"}</div></div><button class="btn sec" data-act="logout" data-v="vk">Выйти</button></div></div>`
+    : `<div class="acc"><div class="t">ВК Музыка <span class="tag">beta</span></div>
+      <div class="s">Экспериментально: у ВК нет открытого доступа к музыке, HUM входит как приложение ВК. Логин и пароль уходят прямо в ВК и нигде не хранятся, на телефоне остаётся только токен. ВК может в любой момент закрыть такой доступ.</div>
+      <input class="field" id="vkUser" placeholder="Телефон или почта" autocomplete="username" autocapitalize="off" spellcheck="false" style="margin-top:10px">
+      <input class="field" id="vkPass" type="password" placeholder="Пароль" autocomplete="current-password" style="margin-top:8px">
+      <input class="field" id="vkCode" placeholder="Код подтверждения" inputmode="numeric" autocomplete="one-time-code" style="margin-top:8px" ${vkAuthState.needCode ? "" : "hidden"}>
+      ${vkAuthState.captcha ? `<img src="${esc(vkAuthState.captcha.img)}" alt="Капча" style="margin-top:8px;border-radius:8px"><input class="field" id="vkCaptcha" placeholder="Символы с картинки" style="margin-top:8px">` : ""}
+      <div class="s" id="vkMsg" style="margin-top:6px">${esc(vkAuthState.msg || "")}</div>
+      <button class="btn" data-act="vklogin">Войти в ВК</button></div>`;
+  const st = listenStats();
+  const stats = `<div class="stats"><div><b>${st.today}</b><small>сегодня</small></div><div><b>${lib.liked.length}</b><small>в «Любимом»</small></div><div><b>${[acc.ya, acc.sc, acc.vk].filter(Boolean).length}</b><small>сервиса</small></div></div>`;
+  $("#accountsBody").innerHTML = profileHtml() + code + row("ya", "OAuth-токен Яндекса", "Яндекс") + row("sc", "oauth_token SoundCloud", "SoundCloud") + vkRow +
     `<div class="acc"><div class="t">Войти по коду</div><div class="s">Код из 10 символов появляется после сканирования QR в Safari.</div>
       <div class="codebox"><input class="field" id="accCode" placeholder="КОД" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" data-act="code">Войти</button></div></div>
      <p class="note">Проще всего перенести аккаунты с компьютера: в HUM на ПК откройте «Аккаунты» → «Подключить iPhone» и наведите камеру на QR-код.</p>
      <p class="note">Чтобы HUM открывался как приложение: Safari → «Поделиться» → «На экран „Домой“».</p>
      <p class="note">Токены хранятся только на этом телефоне и уходят лишь в ваш собственный сервер HUM, который передаёт запросы сервисам.</p>
-     <div class="acc toggle"><div><div class="t">Живой визуализатор</div><div class="s">Кольца и полосы двигаются по настоящему звуку трека Яндекса. Для этого трек скачивается ещё раз — вдвое больше трафика.</div></div><button class="switch ${S.viz !== false ? "on" : ""}" data-act="viz" aria-label="Живой визуализатор"></button></div>
+     <div class="acc toggle"><div><div class="t">Живой визуализатор</div><div class="s">Узор двигается по настоящему звуку трека Яндекса. Трек скачивается и разбирается ещё раз — вдвое больше трафика, телефон греется сильнее. Без него узор идёт по ритму.</div></div><button class="switch ${S.viz === true ? "on" : ""}" data-act="viz" aria-label="Живой визуализатор"></button></div>
      <p class="note" style="opacity:.6">HUM web · версия ${VERSION}${isStandalone() ? " · приложение" : " · Safari"} · экран ${vp.H}/${vp.ih}, отступы ${Math.round(vp.st)}/${Math.round(vp.sb)}${vp.gap ? ", поправка " + vp.gap : ""}</p>`;
   openSheet($("#accounts"));
 }
-$("#accountsBtn").addEventListener("click", openAccounts);
+$("#profileBtn").addEventListener("click", openAccounts);
+
+const vkAuthState = { needCode: false, captcha: null, msg: "" };
+async function vkLogin() {
+  const username = $("#vkUser")?.value.trim(), password = $("#vkPass")?.value;
+  if (!username || !password) { $("#vkMsg").textContent = "Введите логин и пароль"; return; }
+  const body = { username, password };
+  if ($("#vkCode")?.value) body.code = $("#vkCode").value.trim();
+  if (vkAuthState.captcha) { body.captcha_sid = vkAuthState.captcha.sid; body.captcha_key = $("#vkCaptcha")?.value.trim(); }
+  $("#vkMsg").textContent = "Вхожу…";
+  try {
+    const r = await fetch("/api/vk/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (j.access_token) {
+      tokens.vk = j.access_token; saveTokens();
+      Object.assign(vkAuthState, { needCode: false, captcha: null, msg: "" });
+      toast("ВК подключён");
+      closeSheet();
+      connect();
+      return;
+    }
+    vkAuthState.captcha = j.error === "need_captcha" ? { sid: j.captcha_sid, img: j.captcha_img } : null;
+    if (j.error === "need_validation") vkAuthState.needCode = true;
+    vkAuthState.msg = j.error === "need_validation" ? "Введите код из СМС или приложения для подтверждения входа"
+      : j.error === "need_captcha" ? "ВК просит ввести символы с картинки"
+      : j.error === "invalid_client" || j.error === "invalid_request" ? (j.error_description || "Неверный логин или пароль")
+      : (j.error_description || j.error || "Не получилось войти");
+    const user = username, pass = password;
+    openAccounts();
+    $("#vkUser").value = user; $("#vkPass").value = pass;
+  } catch (e) { $("#vkMsg").textContent = "Нет связи: " + e.message; }
+}
 $("#accountsBody").addEventListener("click", e => {
+  const go = e.target.closest("[data-go]"), wa = e.target.closest(".wk-ar[data-artist]");
+  if (go) { const g = go.dataset.go; closeSheet(); setTimeout(() => { if (g === "look") { renderLook(); openSheet($("#look")); } else showTab(g); }, 300); return; }
+  if (wa) { closeSheet(); openArtist(wa.dataset.artist, wa.dataset.name); return; }
+  const av = e.target.closest("[data-ava]");
+  if (av) {
+    const v = av.dataset.ava;
+    if (v === "toggle") { profPick = !profPick; redrawProfile(); return; }
+    if (v === "upload") { pickPhoto(); return; }
+    S.avatar = v === "none" ? null : v; saveS(); paintAvatar();
+    redrawProfile();
+    return;
+  }
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const src = b.dataset.v;
-  if (b.dataset.act === "logout") { delete tokens[src]; acc[src] = null; saveTokens(); store.set("acc", { ya: acc.ya, sc: acc.sc }); lib.liked = lib.liked.filter(t => t.src !== src); lib.keys = new Set(lib.liked.map(t => t.key)); openAccounts(); renderAll(); }
+  if (b.dataset.act === "logout") { delete tokens[src]; acc[src] = null; saveTokens(); store.set("acc", { ya: acc.ya, sc: acc.sc, vk: acc.vk }); lib.liked = lib.liked.filter(t => t.src !== src); lib.keys = new Set(lib.liked.map(t => t.key)); openAccounts(); renderAll(); }
   if (b.dataset.act === "code") submitCode($("#accCode"));
-  if (b.dataset.act === "viz") { S.viz = S.viz === false; saveS(); b.classList.toggle("on", S.viz); if (S.viz) analyze(cur()); else { ana.key = null; ana.low = null; } }
+  if (b.dataset.act === "login") { if (src === "ya") yaLogin(); else scLogin(); }
+  if (b.dataset.act === "yacopy") copyText(yaDev.code, "Код скопирован");
+  if (b.dataset.act === "scmark") copyText(SC_BOOKMARK, "Закладка скопирована");
+  if (b.dataset.act === "vklogin") vkLogin();
+  if (b.dataset.act === "viz") { S.viz = S.viz !== true; saveS(); b.classList.toggle("on", S.viz); if (S.viz) analyze(cur()); else { ana.key = null; ana.low = null; } }
   if (b.dataset.act === "save") {
     let v = $(`[data-token="${src}"]`).value.trim();
     const m = v.match(/access_token=([^&#\s]+)/); if (m) v = decodeURIComponent(m[1]);
@@ -1715,10 +2935,23 @@ function lookOpts(key, items) {
 
 function renderLook() {
   const L = S.look;
-  const sw = ACCENTS.map(([v, name, hex]) => `<button class="sw ${L.accent === v ? "on" : ""}" data-look="accent" data-v="${v}" aria-label="${name}" style="background:${hex || "conic-gradient(#ff6a55,#ffb43d,#c8f53c,#45e0b0,#58b2ff,#b38cff,#ff5ca8,#ff6a55)"}"></button>`).join("");
+  const SWP = { mono: "linear-gradient(135deg,#f2f2f2 50%,#17141f 50%)", platform: "linear-gradient(135deg,#FFCC00 0 33%,#FF5500 33% 66%,#2787F5 66%)",
+    mood: "conic-gradient(#8F78FF,#5BD6FF,#45E0B0,#FFE45C,#FFB347,#FF5F8F,#8F78FF)" };
+  const sw = ACCENTS.map(([v, name]) => `<button class="accp ${L.accent === v ? "on" : ""}" data-look="accent" data-v="${v}"><span class="sw" style="background:${SWP[v]}"></span>${name}</button>`).join("");
   const bgs = BGS.map(([v, name, hex]) => [v, name, { style: `background:${hex || "linear-gradient(135deg,#3a1d14,#0d1322 55%,#0e1812)"};box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)` }]);
   $("#lookBody").innerHTML = `
-    <div class="ap-sec"><div class="cap">Акцент</div><div class="swatches">${sw}</div></div>
+    <div class="ap-sec"><div class="cap">Внешний вид</div>
+      <div class="seg2"><button data-dk="theme" data-v="paper" class="${L.theme === "paper" ? "on" : ""}">Бумага</button><button data-dk="theme" data-v="night" class="${L.theme !== "paper" ? "on" : ""}">Ночь</button></div>
+      <div class="ap-row"><div><div class="t">Жидкое стекло</div><div class="s">Размытие и блики на доке и шторках. Выключите, если телефон тормозит</div></div><button class="switch ${L.glass !== false ? "on" : ""}" data-look="glass" aria-label="Жидкое стекло"></button></div>
+      <div class="ap-row"><div><div class="t">Звёздное небо</div><div class="s">Живая туманность со звёздами за главной в теме «Ночь»${L.theme === "paper" ? " (на «Бумаге» её нет)" : ""}</div></div><button class="switch ${L.stars !== false ? "on" : ""}" data-look="stars" aria-label="Звёздное небо"></button></div>
+    </div>
+    <div class="ap-sec"><div class="cap">Акцент</div><div class="accs">${sw}</div>
+      <div class="s" style="margin-top:8px;color:var(--muted);font-size:12.5px">${{ mono: "Чёрный на бумаге, белый ночью.", platform: "Цвет сервиса, который сейчас играет: Яндекс, SoundCloud или ВК.", mood: "Цвет эфира: карты на главной или того, что играет." }[L.accent] || ""}</div></div>
+    <div id="lookDeck">${deckHtml()}</div>
+    <div class="ap-sec"><div class="cap">Память</div>
+      <div class="ap-row"><div><div class="t">Сохранять лайки на устройство</div><div class="s">Трек с ♥ скачивается и играет без интернета</div></div><button class="switch ${S.autoSave !== false ? "on" : ""}" data-look="autosave" aria-label="Сохранять лайки на устройство"></button></div>
+      <div class="ap-row"><div><div class="t">Сохранено</div><div class="s" id="offInfo">считаю…</div></div><button class="btn sec" data-look="offclear" style="margin:0">Очистить</button></div>
+      <button class="btn sec" data-look="offall" style="width:100%;margin-top:6px">Скачать всё «Любимое»</button></div>
     <div class="ap-sec"><div class="cap">Фон</div>${lookOpts("bg", bgs)}</div>
     <div class="ap-sec"><div class="cap">Контраст</div>${lookOpts("contrast", [["normal", "Обычный", { html: "Аа", style: "color:#8a8a8a" }], ["high", "Высокий", { html: "Аа", style: "color:#fff;box-shadow:inset 0 0 0 1px #777" }]])}</div>
     <div class="ap-sec"><div class="cap">Шрифт</div>${lookOpts("font", [["system", "Обычный", { html: "Аа", style: "font-family:-apple-system,system-ui" }], ["rounded", "Округлый", { html: "Аа", style: "font-family:ui-rounded,'SF Pro Rounded',system-ui" }], ["serif", "С засечками", { html: "Аа", style: "font-family:ui-serif,'New York',Georgia,serif" }], ["mono", "Моно", { html: "Аа", style: "font-family:ui-monospace,'SF Mono',Menlo,monospace" }]])}</div>
@@ -1730,21 +2963,29 @@ function renderLook() {
       <div class="ap-row"><div><div class="t">Вращать обложку</div><div class="s">Крутится как пластинка, пока играет (только круглая)</div></div><button class="switch ${L.spin ? "on" : ""}" data-look="spin" aria-label="Вращать обложку"></button></div>
     </div>
     <div class="ap-sec"><div class="cap">Визуализатор</div>
-      ${lookOpts("vizStyle", [["bars", "Полосы", { html: '<svg viewBox="0 0 24 24"><path d="M5 15v-4M9 17V7M13 19V5M17 16V8M21 14v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' }], ["waves", "Волны", { html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6"/></svg>' }], ["minimal", "Минимум", { html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>' }], ["off", "Выкл", { html: "—" }]])}
+      ${lookOpts("vizStyle", [["silk", "Шёлк", { html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1"/><circle cx="12" cy="12" r="7.6" fill="none" stroke="currentColor" stroke-width=".8" opacity=".7"/><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width=".6" opacity=".45"/></svg>' }], ["bars", "Полосы", { html: '<svg viewBox="0 0 24 24"><path d="M5 15v-4M9 17V7M13 19V5M17 16V8M21 14v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' }], ["waves", "Волны", { html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6"/></svg>' }], ["minimal", "Минимум", { html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>' }], ["off", "Выкл", { html: "—" }]])}
       <div style="height:8px"></div>
       ${lookOpts("vizAmt", [["0.6", "Спокойно", { html: "∿" }], ["1", "Обычно", { html: "〰" }], ["1.5", "Мощно", { html: "≋" }]])}
     </div>
     <div class="ap-sec"><div class="ap-row"><div><div class="t">Меньше движения</div><div class="s">Без дрожи, частиц и плавающего света</div></div><button class="switch ${L.motion === "reduced" ? "on" : ""}" data-look="motion" aria-label="Меньше движения"></button></div></div>
     <button class="btn sec ap-reset" data-look="reset">Вернуть как было</button>`;
   // the intensity buttons store numbers: mark the active one by value
+  offUsage().then(u => { const el = $("#offInfo"); if (el) el.textContent = u.n ? `${u.n} ${plural(u.n)} · ${(u.bytes / 1048576).toFixed(0)} МБ` : "пока ничего"; });
   $("#lookBody").querySelectorAll('[data-look="vizAmt"]').forEach(b => b.classList.toggle("on", +b.dataset.v === +L.vizAmt));
 }
 
 $("#lookBody").addEventListener("click", e => {
+  const d = e.target.closest("[data-dk]");
+  if (d) { deckClick(d); return; }
   const b = e.target.closest("[data-look]");
   if (!b) return;
   const k = b.dataset.look, v = b.dataset.v;
   if (k === "reset") S.look = { ...LOOK_DEFAULT };
+  else if (k === "glass") S.look.glass = S.look.glass === false;
+  else if (k === "stars") S.look.stars = S.look.stars === false;
+  else if (k === "autosave") { S.autoSave = S.autoSave === false; saveS(); renderLook(); return; }
+  else if (k === "offclear") { if (b.dataset.sure) offClear().then(renderLook); else { b.dataset.sure = "1"; b.textContent = "Точно удалить?"; } return; }
+  else if (k === "offall") { offAll(); return; }
   else if (k === "spin") S.look.spin = !S.look.spin;
   else if (k === "motion") S.look.motion = S.look.motion === "reduced" ? "full" : "reduced";
   else if (k === "vizAmt") S.look.vizAmt = +v;
@@ -1762,8 +3003,9 @@ async function openArtist(id, name) {
   const page = $("#artist");
   page.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => page.classList.add("open")));
-  AR.id = id; AR.name = name;
+  AR.id = id; AR.name = name; AR.pl = false;
   const req = ++AR.req;
+  $("#arWave").hidden = false; $("#arPopH").textContent = "Популярные треки";
   $("#arName").textContent = name;
   $("#arSub").textContent = "";
   const bg = $("#arBg"); bg.style.backgroundImage = ""; bg.style.transform = "";
@@ -1792,6 +3034,35 @@ async function openArtist(id, name) {
     $("#arAll").innerHTML = lists.arall.map(t => rowHtml(t, "arall")).join("");
   } catch (e) { if (req === AR.req) $("#arPopular").innerHTML = `<div class="empty">Не загрузилось: ${esc(e.message)}</div>`; }
 }
+// a Yandex playlist opens on the same page as an artist: cover on top, «Слушать», the tracks
+async function openPlaylist(uid, kind, title) {
+  const page = $("#artist");
+  page.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => page.classList.add("open")));
+  AR.id = null; AR.name = title || "Плейлист"; AR.pl = true;
+  const req = ++AR.req;
+  $("#arWave").hidden = true;
+  $("#arName").textContent = AR.name;
+  $("#arSub").textContent = "";
+  const bg = $("#arBg"); bg.style.backgroundImage = ""; bg.style.transform = "";
+  $("#arPopular").innerHTML = `<div class="empty">Загружаю…</div>`;
+  $("#arPopH").textContent = "Треки";
+  $("#arAll").innerHTML = ""; $("#arAllH").hidden = true;
+  $("#arScroll").scrollTop = 0;
+  lists.arpop = []; lists.arall = [];
+  try {
+    const r = await ya(`users/${encodeURIComponent(uid)}/playlists/${encodeURIComponent(kind)}?rich-tracks=true`);
+    if (req !== AR.req) return;
+    AR.name = r?.title || AR.name; $("#arName").textContent = AR.name;
+    const img = r?.cover?.uri || r?.cover?.itemsUri?.[0] || r?.ogImage;
+    if (img) { bg.style.animation = "none"; bg.style.backgroundImage = `url('${yaImg(img, 1000)}')`; void bg.offsetWidth; bg.style.animation = ""; }
+    lists.arpop = (r?.tracks || []).map(x => yaTrack(x.track || x)).filter(Boolean);
+    const bits = [`${lists.arpop.length} ${plural(lists.arpop.length)}`];
+    if (r?.owner?.name || r?.owner?.login) bits.push(r.owner.name || r.owner.login);
+    $("#arSub").textContent = bits.join(" · ");
+    $("#arPopular").innerHTML = lists.arpop.length ? lists.arpop.map((t, i) => rowHtml(t, "arpop", i)).join("") : `<div class="empty">Плейлист пуст</div>`;
+  } catch (e) { if (req === AR.req) $("#arPopular").innerHTML = `<div class="empty">Не загрузилось: ${esc(e.message)}</div>`; }
+}
 function closeArtist() {
   const page = $("#artist");
   page.classList.remove("open");
@@ -1801,7 +3072,7 @@ $("#plArtist").addEventListener("click", e => { const b = e.target.closest("[dat
 $("#arBack").addEventListener("click", closeArtist);
 $("#arPopular").addEventListener("click", onRowsClick);
 $("#arAll").addEventListener("click", onRowsClick);
-$("#arPlay").addEventListener("click", () => { unlock(); const l = [...lists.arpop, ...lists.arall]; if (l.length) playList(l, 0, "artist", AR.name); });
+$("#arPlay").addEventListener("click", () => { unlock(); const l = [...lists.arpop, ...lists.arall]; if (l.length) playList(l, 0, AR.pl ? "playlist" : "artist", AR.name); });
 $("#arWave").addEventListener("click", () => { unlock(); startYaWave(["artist:" + AR.id], "mix", "artist:" + AR.id, "Эфир · " + AR.name); });
 // the photo stretches when pulled down and drifts up slower than the list
 $("#arScroll").addEventListener("scroll", e => {
@@ -1826,17 +3097,339 @@ document.addEventListener("contextmenu", e => { if (!e.target.closest("input, te
 // ================================================================== start
 
 applyLook();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) {
+  const hadSw = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("/sw.js").then(r => r.update()).catch(() => {});
+  // a new version took over: reload once so it shows now, unless music is playing (then it waits for the next launch)
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadSw && !playing() && !sessionStorage.getItem("hum.swr")) { sessionStorage.setItem("hum.swr", "1"); location.reload(); } });
+}
 renderAll();
 showTab(S.tab || "wave");
 requestAnimationFrame(placeBlob);
 requestAnimationFrame(() => { const sp = $("#splash"); if (sp) { sp.classList.add("gone"); setTimeout(() => sp.remove(), 600); } });
+takeScKey();
 takePairCode().then(connect);
 // home-screen apps resume from memory: pick up a new pairing link or a check that failed offline
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
+  if (lyricsOpen) followLyrics(audio.currentTime * 1000, true);
   if (cur()?._direct) analyze(cur());
   if (location.hash.startsWith("#p=")) takePairCode().then(connect);
   else if ((tokens.ya && !acc.ya) || (tokens.sc && !acc.sc)) connect();
 });
-addEventListener("hashchange", () => { if (location.hash.startsWith("#p=")) takePairCode().then(connect); });
+addEventListener("hashchange", () => { if (location.hash.startsWith("#p=")) takePairCode().then(connect); else if (location.hash.startsWith("#sc")) { if (takeScKey()) connect(); } });
+
+// ================================================================== v24 «Колода» — the home screen of HUM 2.7, a deck of station cards
+// Swipe left: next station; right: the previous one slides back in; up (or «Слушать»): play it.
+// The cards waiting underneath are real cards, only veiled in their colour — the next one is already there when the top one leaves.
+
+function renderDeck(el) {
+  el.classList.add("deckmode");
+  el.innerHTML = `<div class="deck">
+    <div class="dk-head"><div class="dk-tt"><div class="kick">Эфиры для тебя</div><div class="dk-title">Листай</div></div>
+      <span class="dk-count" id="dkCount"></span>
+      <button class="dk-tune" data-act="deck-tune"><svg><use href="#i-tune"/></svg>Настроить</button></div>
+    <div class="dk-stage" id="dkStage"></div>
+    <div class="dk-dots" id="dkDots"></div>
+    <div class="dk-hint">Свайп влево — следующий эфир, вверх — запустить</div>
+  </div>`;
+  buildDeck();
+}
+
+function cardHtml(s, key) {
+  const covers = lib.liked.slice(0, 3).map(t => t.cover ? `<b style="background-image:url('${esc(t.cover)}')"></b>` : "").join("");
+  return `<div class="dk-card${key === 0 ? " live" : ""}" data-key="${key}" style="--bg-c:${s.bg};--a:${s.a};--b:${s.b}">
+    <i class="dk-l1"></i><i class="dk-l2"></i><i class="dk-shade"></i>
+    <div class="dk-chips"><span>${s.k}</span><span>${s.tp}</span></div>
+    <div class="dk-bot"><div class="dk-name">${esc(s.t)}</div><div class="dk-desc">${esc(s.d)}</div>
+      <div class="dk-row"><button class="dk-play" data-st="${s.id}"><svg><use href="#i-play"/></svg><span>Слушать</span></button><span class="dk-covers">${covers}</span></div></div>
+    <i class="dk-veil"></i></div>`;
+}
+
+function buildDeck() {
+  const stage = $("#dkStage");
+  if (!stage) return;
+  const list = deckList(), n = list.length;
+  if (!n) { stage.innerHTML = ""; return; }
+  DECK.i = ((DECK.i % n) + n) % n;
+  const i = DECK.i, keys = n > 1 ? [3, 2, 1, 0, -1].filter(k => k <= 0 || k < n) : [0];
+  stage.innerHTML = keys.map(k => cardHtml(list[((i + k) % n + n) % n], k)).join("");
+  DK.cards = {};
+  stage.querySelectorAll(".dk-card").forEach(c => { DK.cards[c.dataset.key] = c; });
+  sizeDeck(); placeDeck(); updateDeck();
+}
+
+// the card keeps its 330×500 shape and fits the room left between the header and the dock
+function sizeDeck() {
+  const stage = $("#dkStage");
+  if (!stage) return;
+  const dock = $("#capsule").getBoundingClientRect();
+  document.documentElement.style.setProperty("--dock-h", Math.max(110, innerHeight - dock.top + 12) + "px");
+  const r = stage.getBoundingClientRect();
+  DK.W = r.width;
+  DK.w = Math.max(160, Math.min(r.width * 0.846, (r.height - 4) * 0.66));
+  DK.h = DK.w / 0.66;
+  for (const c of Object.values(DK.cards)) { c.style.width = DK.w + "px"; c.style.height = DK.h + "px"; c.style.left = (DK.W - DK.w) / 2 + "px"; }
+}
+addEventListener("resize", () => { sizeDeck(); placeDeck(); });
+
+function placeDeck(pulse = 0) {
+  const w = DK.w, fly = w * 1.2, lift = 70;
+  const q = Math.max(-1, Math.min(1, DK.dx < 0 ? DK.dx / w : DK.dx / fly));
+  const at = (c, d) => {
+    c.style.transform = `translate(${dkTab(DK_TX, d)}px,${dkTab(DK_TY, d)}px) rotate(${dkTab(DK_ROT, d)}deg) scale(${dkTab(DK_SC, d)})`;
+    c.style.opacity = dkTab(DK_AL, d);
+    c.lastElementChild.style.opacity = dkTab(DK_VEIL, d);
+  };
+  for (const [key, c] of Object.entries(DK.cards)) {
+    const k = +key;
+    if (k === 0) {
+      if (q > 0) at(c, q);
+      else {
+        const ty = -lift * (1 - Math.exp(DK.dy / lift));
+        c.style.transform = `translate(${DK.dx}px,${ty}px) rotate(${DK.dx / 26}deg)`;
+        c.style.opacity = 1; c.lastElementChild.style.opacity = 0;
+      }
+    } else if (k === -1) {
+      if (q <= 0) { c.style.opacity = 0; c.style.transform = `translate(${-fly * 2}px,0)`; }
+      else { c.style.opacity = 1; c.style.transform = `translate(${DK.dx - fly}px,0) rotate(${(DK.dx - fly) / 26}deg)`; c.lastElementChild.style.opacity = 0; }
+    } else at(c, k + q);
+  }
+}
+
+// a tiny tween: [dx, dy] → target over ms with an easing; a new touch cancels it
+function deckTo(tx, ty, ms, ease, then) {
+  cancelAnimationFrame(DK.raf);
+  const sx = DK.dx, sy = DK.dy, t0 = performance.now();
+  DK.pending = then || null;
+  const step = now => {
+    const p = Math.min(1, (now - t0) / ms), e = ease(p);
+    DK.dx = sx + (tx - sx) * e; DK.dy = sy + (ty - sy) * e; placeDeck();
+    if (p < 1) DK.raf = requestAnimationFrame(step); else { const f = DK.pending; DK.pending = null; f?.(); }
+  };
+  DK.raf = requestAnimationFrame(step);
+}
+// a touch that lands while a card is still flying away finishes that swap at once — the next swipe starts
+// from a settled deck instead of a card frozen half-way off the screen
+function deckSettle() {
+  cancelAnimationFrame(DK.raf);
+  const f = DK.pending; DK.pending = null;
+  if (f) f();
+}
+// after a swipe the same card nodes move one slot: nothing is re-parsed or repainted from scratch, only the
+// card that enters at the back is new (and the one that left the front for good is dropped)
+function shiftDeck(dir) {
+  const stage = $("#dkStage"), list = deckList(), n = list.length;
+  DECK.i = (DECK.i + dir + n) % n; saveDeck();
+  DK.dx = 0; DK.dy = 0;
+  if (!stage || n < 5) { buildDeck(); return; }
+  const keys = [3, 2, 1, 0, -1], next = {};
+  for (const [k, c] of Object.entries(DK.cards)) {
+    const nk = +k - dir;
+    if (keys.includes(nk)) { next[nk] = c; c.dataset.key = nk; } else c.remove();
+  }
+  const tpl = document.createElement("template");
+  for (const k of keys) {
+    if (!next[k]) {
+      tpl.innerHTML = cardHtml(list[((DECK.i + k) % n + n) % n], k);
+      const c = tpl.content.firstElementChild;
+      c.style.width = DK.w + "px"; c.style.height = DK.h + "px"; c.style.left = (DK.W - DK.w) / 2 + "px";
+      next[k] = c;
+    }
+    next[k].classList.toggle("live", k === 0);
+    stage.appendChild(next[k]);           // back to front: 3, 2, 1, 0, then the previous card on top
+  }
+  DK.cards = next;
+  placeDeck(); updateDeck();
+}
+function updateDeck() {
+  if (S.look.accent === "mood") paintAccent();
+  const list = deckList(), n = list.length;
+  const cnt = $("#dkCount"); if (cnt) cnt.textContent = n ? `${DECK.i + 1} / ${n}` : "";
+  const dots = $("#dkDots");
+  if (dots) {
+    const shown = Math.min(n, 5), start = Math.max(0, Math.min(n - shown, DECK.i - 2));
+    dots.innerHTML = Array.from({ length: shown }, (_, j) => `<i class="${start + j === DECK.i ? "on" : ""}"></i>`).join("");
+  }
+  document.querySelectorAll("#dkStage .dk-play").forEach(b => {
+    const s = STATIONS.find(x => x.id === b.dataset.st);
+    const on = s && stPlaying(s) && playing();
+    b.querySelector("use").setAttribute("href", on ? "#i-pause" : "#i-play");
+    b.querySelector("span").textContent = on ? "Пауза" : "Слушать";
+  });
+}
+
+// the finger is read by the still stage, not by the moving card: positions stay true, the card keeps up
+(() => {
+  let id = null, x0 = 0, y0 = 0, axis = 0, moved = false, samples = [];
+  const stageOf = e => e.target.closest?.("#dkStage");
+  document.addEventListener("pointerdown", e => {
+    if (!stageOf(e) || id !== null) return;
+    id = e.pointerId; x0 = e.clientX; y0 = e.clientY; axis = 0; moved = false; samples = [[e.timeStamp, e.clientX, e.clientY]];
+    deckSettle();
+  });
+  document.addEventListener("pointermove", e => {
+    if (e.pointerId !== id) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (!axis && Math.hypot(dx, dy) > 8) { axis = Math.abs(dx) >= Math.abs(dy) ? 1 : 2; moved = true; try { $("#dkStage").setPointerCapture(id); } catch {} }
+    if (!axis) return;
+    samples.push([e.timeStamp, e.clientX, e.clientY]); if (samples.length > 6) samples.shift();
+    if (axis === 1) DK.dx = dx; else DK.dy = Math.min(0, dy);
+    placeDeck();
+  });
+  const end = e => {
+    if (e.pointerId !== id) return;
+    id = null;
+    if (!moved) return;                       // a tap: let the button underneath get its click
+    const a = samples[0], b = samples[samples.length - 1], dt = Math.max(1, b[0] - a[0]);
+    const vx = (b[1] - a[1]) / dt * 1000, vy = (b[2] - a[2]) / dt * 1000;
+    const list = deckList(), n = list.length, far = 96, w = DK.w;
+    if (axis === 1 && n > 1 && (DK.dx < -far || vx < -900)) {
+      const gone = -w * 1.55, ms = Math.max(110, Math.min(260, Math.abs(gone - DK.dx) / Math.max(Math.abs(vx), 2600) * 1000));
+      deckTo(gone, 0, ms, easeLin, () => shiftDeck(1));
+    } else if (axis === 1 && n > 1 && (DK.dx > far || vx > 900)) {
+      deckTo(w * 1.2, 0, 320, easeOut, () => shiftDeck(-1));
+    } else if (axis === 2 && (DK.dy < -far || vy < -900)) {
+      const s = list[DECK.i];
+      if (s) { if (has("ya")) playStation(s); else { openAccounts(); } restart(DK.cards[0], "pulse"); }
+      deckTo(0, 0, 520, easeSpring);
+    } else deckTo(0, 0, 480, easeSpring);
+    swallowClick = true; setTimeout(() => { swallowClick = false; }, 60);
+  };
+  let swallowClick = false;
+  document.addEventListener("pointerup", end);
+  document.addEventListener("pointercancel", end);
+  document.addEventListener("click", e => { if (swallowClick && stageOf(e)) { e.stopPropagation(); e.preventDefault(); } }, true);
+})();
+
+$("#page-wave").addEventListener("click", e => {
+  const p = e.target.closest(".dk-play");
+  if (p) { const s = STATIONS.find(x => x.id === p.dataset.st); if (s) { if (has("ya")) playStation(s); else openAccounts(); } return; }
+  if (e.target.closest('[data-act="deck-tune"]')) openDeckSheet();
+});
+
+// ---------- «Колода» sheet: theme, which stations, their order
+// one settings sheet: «Настроить» on the deck opens it at «Главный экран»
+function openDeckSheet() {
+  renderLook(); openSheet($("#look"));
+  requestAnimationFrame(() => { const d = $("#lookDeck"), body = $("#lookBody"); if (d && body) body.scrollTop = d.offsetTop - 8; });
+}
+function renderDeckSheet() { if (openSheetEl === $("#look")) { const b = $("#lookBody"), y = b.scrollTop; renderLook(); b.scrollTop = y; } }
+function deckHtml() {
+  const srcs = ["ya", "sc", "vk"].filter(v => v === "ya" || has(v));
+  return `<div class="ap-sec"><div class="cap">Главный экран</div></div>
+    ${srcs.length > 1 ? `<div class="ap-sec"><div class="cap">Источник главной</div><div class="seg2" style="grid-template-columns:repeat(${srcs.length},1fr)">${srcs.map(v => `<button data-dk="src" data-v="${v}" class="${S.source === v ? "on" : ""}">${{ ya: "Яндекс", sc: "SoundCloud", vk: "ВК" }[v]}</button>`).join("")}</div></div>` : ""}
+    <div class="ap-sec"><div class="cap">Эфиры в колоде</div>
+      <div class="s" style="color:var(--muted);font-size:12.5px;margin-bottom:6px">Включи нужные и расставь стрелками. Верхний — первая карта.</div>
+      <div class="dk-list">${DECK.order.map(id => {
+        const s = STATIONS.find(x => x.id === id), on = DECK.on.includes(id);
+        return `<div class="dk-it ${on ? "" : "off"}"><span class="sw2" style="background:radial-gradient(circle at 35% 30%, ${s.a}, ${s.bg})"></span>
+          <div><div class="t">${esc(s.t)}</div><div class="s">${s.k.toLowerCase()}</div></div>
+          <button class="mv" data-dk="down" data-v="${id}" aria-label="Ниже"><svg><use href="#i-down"/></svg></button>
+          <button class="mv up" data-dk="up" data-v="${id}" aria-label="Выше"><svg><use href="#i-down"/></svg></button>
+          <button class="switch ${on ? "on" : ""}" data-dk="on" data-v="${id}" aria-label="${esc(s.t)}"></button></div>`;
+      }).join("")}</div></div>`;
+}
+function deckClick(b) {
+  const k = b.dataset.dk, v = b.dataset.v;
+  if (k === "theme") { S.look.theme = v; saveS(); applyLook(); if (isStandalone()) toast("Полоса с часами сменит цвет, когда HUM перезапустится"); }
+  else if (k === "src") { if (S.source !== v) { S.source = v; saveS(); renderHome(); buildSearch(); } }
+  else if (k === "on") { if (DECK.on.includes(v)) { if (DECK.on.length > 1) DECK.on = DECK.on.filter(x => x !== v); } else DECK.on.push(v); saveDeck(); buildDeck(); }
+  else if (k === "up" || k === "down") {
+    const i = DECK.order.indexOf(v), j = Math.max(0, Math.min(DECK.order.length - 1, i + (k === "up" ? -1 : 1)));
+    if (i !== j) { DECK.order.splice(i, 1); DECK.order.splice(j, 0, v); saveDeck(); buildDeck(); }
+  }
+  paintAccent();
+  renderDeckSheet();
+}
+
+// ---------- «Шёлк»: dozens of thin glowing rings rippling around the cover with the music
+function drawSilk(x, cx, cy, cr, t, d, r, g, b) {
+  const lo = viz.low, mi = viz.mid, hi = viz.high;
+  // calmer than before, and it always fits the stage: everything is scaled down to the room left around the cover
+  const r0 = cr - 2 * d, lines = 22, steps = 72;
+  const room = Math.max(8 * d, Math.min(cx, cy) - r0 - 6 * d);
+  const want = 24 * d + (4 + 13 * lo + 5 * mi) * d * 1.25;
+  const fit = Math.min(1, room / want);
+  const amp = (4 + 13 * lo + 5 * mi) * d * fit;
+  const glowR = Math.min(r0 * (1.6 + 0.15 * lo), Math.min(cx, cy));
+  const gr = x.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+  gr.addColorStop(0, `rgba(${r},${g},${b},${(0.3 + 0.3 * lo).toFixed(3)})`); gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, glowR, 0, Math.PI * 2); x.fill();
+  x.globalCompositeOperation = "lighter";
+  const tt = t * (0.45 + 0.9 * mi);
+  for (let i = 0; i < lines; i++) {
+    const f = i / (lines - 1), spread = 24 * d * fit * f * (0.6 + 0.4 * lo);
+    x.beginPath();
+    for (let k = 0; k <= steps; k++) {
+      const th = k / steps * Math.PI * 2;
+      const wv = Math.sin(3 * th + tt * 1.3 + f * 2.4) * 0.62 + Math.sin(5 * th - tt * 0.95 + f * 1.6) * (0.22 + 0.35 * mi) + Math.sin(9 * th + tt * 2.2 - f * 3) * 0.16 * hi;
+      const rr = r0 + spread + amp * (0.35 + 0.9 * f) * (0.5 + 0.5 * wv);
+      const px = cx + rr * Math.cos(th), py = cy + rr * Math.sin(th);
+      if (k) x.lineTo(px, py); else x.moveTo(px, py);
+    }
+    const a = Math.min(0.6, 0.07 + 0.26 * (1 - f) * (1 - f) + 0.12 * lo);
+    x.strokeStyle = i % 5 === 0 ? `rgba(255,255,255,${a.toFixed(3)})` : `rgba(${r},${g},${b},${a.toFixed(3)})`;
+    x.lineWidth = (0.8 + 0.9 * (1 - f)) * d;
+    x.stroke();
+  }
+  x.globalCompositeOperation = "source-over";
+}
+
+// ================================================================== inside the iPhone app (the native HUM shell)
+// The shell sets window.HUM_APP; the page tells it which colour the clock should be and what to paint behind.
+if (window.HUM_APP) document.documentElement.classList.add("app");
+function nativeBar(darkClock, bg) {
+  if (!window.HUM_APP) return;
+  try { window.webkit.messageHandlers.hum.postMessage({ statusBar: darkClock ? "dark" : "light", bg: bg.startsWith("#") ? bg : "#05040a" }); } catch {}
+}
+
+// ================================================================== v39: the iPhone app's own pieces (shell 1.2)
+// Real Liquid Glass can't be drawn by a web page, so on iOS 26 the shell lays a native glass capsule over ours.
+// Ours stays where it is (invisible, still taking every touch); the shell only shows the picture. Ten times a second
+// the page tells it where the capsule is, what it shows, and whether anything covers it (a sheet, the player).
+const NATIVE = { last: "", tick: 0 };
+const rectOf = el => { const r = el.getBoundingClientRect(); return [Math.round(r.left * 2) / 2, Math.round(r.top * 2) / 2, Math.round(r.width * 2) / 2, Math.round(r.height * 2) / 2]; };
+function glassState() {
+  const cap = $("#capsule"); if (!cap) return null;
+  const r = cap.getBoundingClientRect();
+  // the glass is drawn only while the capsule is what you actually see there
+  const hit = r.width > 0 && document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height - 4, 30));
+  const show = !!hit && cap.contains(hit) && !playerOpen && !document.hidden;
+  const t = cur(), miniOn = !$("#mini").hidden && !!t;
+  const tabs = [...document.querySelectorAll("#tabs .tab")];
+  return {
+    show, paper: document.body.classList.contains("paper"),
+    rect: rectOf(cap), r: parseFloat(getComputedStyle(cap).borderTopLeftRadius) || 28,
+    tabs: tabs.map(b => ({ id: b.dataset.tab, label: b.textContent.trim(), rect: rectOf(b), on: b.classList.contains("on") })),
+    mini: miniOn ? {
+      cover: t.cover && !t.cover.startsWith("blob:") ? t.cover : null, title: $("#miniTitle").textContent, sub: $("#miniSub").textContent,
+      playing: playing(), coverRect: rectOf($("#miniCover")), textRect: rectOf($("#miniOpen .mini-text")), playRect: rectOf($("#miniPlay")),
+    } : null,
+  };
+}
+function nativeTick() {
+  if (!window.HUM_GLASS) return;
+  const s = glassState(); if (!s) return;
+  const j = JSON.stringify(s);
+  if (j === NATIVE.last) return;
+  NATIVE.last = j;
+  try { window.webkit.messageHandlers.hum.postMessage({ glass: s }); } catch {}
+}
+if (window.HUM_GLASS) {
+  document.documentElement.classList.add("nglass");
+  setInterval(nativeTick, 100);
+  for (const ev of ["play", "pause", "playing"]) audio.addEventListener(ev, () => setTimeout(nativeTick, 0));
+}
+
+// the heart on the lock screen / Control Center (shell 1.2): the shell asks, the page answers what is liked now
+window.HUM_NATIVE = {
+  like() { const t = cur(); if (t) { toggleLike(t); if (isLiked(t)) heartBurst?.(); } nativeLike(); },
+  online() { if (lib.offline) connect(); },
+};
+function nativeLike() {
+  if (!window.HUM_APP) return;
+  const t = cur();
+  try { window.webkit.messageHandlers.hum.postMessage({ nowLiked: !!t && isLiked(t), hasTrack: !!t }); } catch {}
+}
+audio.addEventListener("playing", nativeLike);

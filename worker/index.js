@@ -1,4 +1,4 @@
-// HUM web — the Cloudflare Worker behind the iPhone app.
+﻿// HUM web — the Cloudflare Worker behind the iPhone app.
 //
 // Browsers may not call the Yandex Music / SoundCloud APIs directly (no CORS), so the app talks to
 // this Worker on its own origin and the Worker forwards each request. Tokens live only on the phone
@@ -10,13 +10,26 @@
 //   /api/sc/<path>       → api-v2.soundcloud.com/<path>     (x-sc-token, client_id added here)
 //   /api/sc-client-id    → SoundCloud's current public client_id
 //   /api/pipe?u=         → streams audio from Yandex storage / SoundCloud CDN (fallback only)
+//   /api/ya-device       → Yandex sign-in by code: start (ya.ru/device), then poll for the token
+//   /api/vk/auth         → VK sign-in (experimental, see below)
+//   /api/vk/<method>     → api.vk.com/method/<method>         (x-vk-token)
 // Everything else is the static app in /public.
 
 const YA = "https://api.music.yandex.net/";
 const SC = "https://api-v2.soundcloud.com/";
 const SIGN_SALT = "XGRlBW9FXlekgbPrRHuSiA";
 const LYRICS_KEY = "p93jhgh689SBReK6ghtw62";
+// the Yandex Music app's own OAuth client: only its tokens are accepted by the music API
+const YA_CLIENT_ID = "23cabbbdc6cd418abb4b39c32c41195d";
+const YA_CLIENT_SECRET = "53bc75238f0c4d08a118e51fe9203300";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+
+// Android app (Trusted Web Activity in D:\Claude\HumAndroid): lets Chrome open the site full-screen, without its URL bar
+const ASSET_LINKS = [{
+  relation: ["delegate_permission/common.handle_all_urls"],
+  target: { namespace: "android_app", package_name: "ru.qdoza.hum",
+    sha256_cert_fingerprints: ["BF:0C:DE:8E:C4:BE:52:7F:ED:17:98:1A:71:6D:E1:28:21:B6:E4:28:99:32:76:96:05:76:FC:57:EB:7C:83:FB"] },
+}];
 
 let scClientId = null;          // cached per isolate
 let scClientIdAt = 0;
@@ -33,8 +46,13 @@ export default {
       if (p.startsWith("/api/sc/")) return await proxySoundCloud(request, p.slice(8) + url.search);
       if (p === "/api/pipe") return await pipe(request, url.searchParams.get("u"));
       if (p === "/api/img") return await img(url.searchParams.get("u"));
+      if (p === "/api/ya-device" && request.method === "POST") return await yaDeviceStart();
+      if (p === "/api/ya-device/token" && request.method === "POST") return await yaDeviceToken(request);
+      if (p === "/api/vk/auth" && request.method === "POST") return await vkAuth(request);
+      if (p.startsWith("/api/vk/")) return await vkMethod(request, p.slice(8), url.searchParams);
       if (p === "/api/pair" && request.method === "POST") return await pairPut(request, env);
       if (p.startsWith("/api/pair/")) return await pairTake(env, p.slice(10));
+      if (p === "/.well-known/assetlinks.json") return json(ASSET_LINKS);
       if (p.startsWith("/api/")) return json({ error: "not found" }, 404);
     } catch (e) {
       return json({ error: String(e?.message || e) }, 502);
@@ -108,10 +126,19 @@ async function yandexLyrics(request, id, synced) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(LYRICS_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(numeric + ts));
   const sign = btoa(String.fromCharCode(...new Uint8Array(mac)));
-  const res = await yaJson(request, `tracks/${numeric}/lyrics?format=${synced ? "LRC" : "TEXT"}&timeStamp=${ts}&sign=${encodeURIComponent(sign)}`);
-  if (!res?.downloadUrl) return json({ text: null });
-  const text = await (await fetch(res.downloadUrl)).text();
-  return json({ synced, text });
+  const get = async fmt => {
+    try {
+      const res = await yaJson(request, `tracks/${numeric}/lyrics?format=${fmt}&timeStamp=${ts}&sign=${encodeURIComponent(sign)}`);
+      if (!res?.downloadUrl) return null;
+      const t = await (await fetch(res.downloadUrl)).text();
+      return t.trim() ? t : null;
+    } catch { return null; }
+  };
+  // timed text when there is one, else the plain text (many tracks only have that)
+  let text = synced ? await get("LRC") : null;
+  const isLrc = !!text;
+  text ||= await get("TEXT");
+  return json({ synced: isLrc, text });
 }
 
 // ------------------------------------------------------------------ SoundCloud
@@ -146,6 +173,31 @@ async function proxySoundCloud(request, pathAndQuery, retried = false) {
 // The key stays in the QR link's #fragment, which never reaches this server, so the Worker cannot
 // read the tokens. A code lives 15 minutes (or what the desktop asks, max 6 h) and is gone after one read.
 
+// ------------------------------------------------------------------ Yandex sign-in by code
+// The phone shows the user_code; the user opens ya.ru/device, signs in to Yandex there and types the code.
+// Meanwhile the phone polls /api/ya-device/token with the device_code. Nothing is stored here.
+async function yaDeviceStart() {
+  const r = await fetch("https://oauth.yandex.ru/device/code", {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: YA_CLIENT_ID, device_name: "HUM" }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.device_code) return json({ error: j.error_description || j.error || "Яндекс не ответил" }, 502);
+  return json({ device: j.device_code, code: j.user_code, url: j.verification_url || "https://ya.ru/device", interval: j.interval || 5, expires: j.expires_in || 300 });
+}
+async function yaDeviceToken(request) {
+  const { device } = await request.json().catch(() => ({}));
+  if (!device) return json({ error: "нет кода" }, 400);
+  const r = await fetch("https://oauth.yandex.ru/token", {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "device_code", code: device, client_id: YA_CLIENT_ID, client_secret: YA_CLIENT_SECRET }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (j.access_token) return json({ token: j.access_token });
+  if (j.error === "authorization_pending" || j.error === "slow_down") return json({ pending: true });
+  return json({ error: j.error === "expired_token" ? "код истёк" : j.error_description || j.error || "не получилось" }, 400);
+}
+
 async function pairPut(request, env) {
   const body = await request.json().catch(() => null);
   const blob = body?.blob;
@@ -165,9 +217,45 @@ async function pairTake(env, id) {
   return json({ blob });
 }
 
+// ------------------------------------------------------------------ VK Music (experimental)
+// VK has no public music API. Its own Android app can still read music, so the sign-in and the calls
+// introduce themselves as that app. The login and password go straight through to oauth.vk.com and are
+// not stored or logged here; the phone keeps only the resulting token. VK may close this at any time.
+
+const VK_CLIENT = { id: "2274003", secret: "hHbZxrka2uZ6jB1inYsH" };
+const VK_UA = "VKAndroidApp/8.52-15335 (Android 13; SDK 33; arm64-v8a; Pixel 7; ru; 2400x1080)";
+const VK_V = "5.199";
+
+async function vkAuth(request) {
+  const b = await request.json().catch(() => null);
+  if (!b?.username || !b?.password) return json({ error: "нужны логин и пароль" }, 400);
+  const q = new URLSearchParams({
+    grant_type: "password", client_id: VK_CLIENT.id, client_secret: VK_CLIENT.secret,
+    username: b.username, password: b.password, v: VK_V, "2fa_supported": "1", scope: "all", lang: "ru",
+  });
+  if (b.code) q.set("code", b.code);
+  if (b.captcha_sid) { q.set("captcha_sid", b.captcha_sid); q.set("captcha_key", b.captcha_key || ""); }
+  const r = await fetch("https://oauth.vk.com/token?" + q, { headers: { "User-Agent": VK_UA } });
+  const j = await r.json().catch(() => ({ error: "bad_response" }));
+  // pass VK's answer on: a token, or what it wants next (2FA code, captcha) — never the password
+  return json(j, j.access_token ? 200 : 400);
+}
+
+async function vkMethod(request, method, params) {
+  if (!/^[a-zA-Z]+\.[a-zA-Z]+$/.test(method)) return json({ error: "bad method" }, 400);
+  const t = request.headers.get("x-vk-token");
+  if (!t) return json({ error: "нет токена ВК" }, 401);
+  const q = new URLSearchParams(params);
+  q.set("access_token", t);
+  q.set("v", VK_V);
+  q.set("lang", "ru");
+  const r = await fetch(`https://api.vk.com/method/${method}`, { method: "POST", headers: { "User-Agent": VK_UA, "Content-Type": "application/x-www-form-urlencoded" }, body: q.toString() });
+  return relay(r);
+}
+
 // ------------------------------------------------------------------ cover images (same origin, so the app can read their colours)
 
-const IMG_HOSTS = [/^avatars\.yandex\.net$/, /\.sndcdn\.com$/];
+const IMG_HOSTS = [/^avatars\.yandex\.net$/, /\.sndcdn\.com$/, /\.userapi\.com$/, /\.vkuserphoto\.ru$/, /\.vk-portal\.net$/];
 
 async function img(u) {
   if (!u) return json({ error: "u required" }, 400);
@@ -180,7 +268,7 @@ async function img(u) {
 
 // ------------------------------------------------------------------ audio pipe (fallback)
 
-const PIPE_HOSTS = [/\.storage\.yandex\.net$/, /\.music\.yandex\.net$/, /\.yandex\.ru$/, /\.sndcdn\.com$/, /\.soundcloud\.cloud$/];
+const PIPE_HOSTS = [/\.storage\.yandex\.net$/, /\.music\.yandex\.net$/, /\.yandex\.ru$/, /\.sndcdn\.com$/, /\.soundcloud\.cloud$/, /\.vkuseraudio\.net$/, /\.vk-cdn\.net$/];
 
 async function pipe(request, u) {
   if (!u) return json({ error: "u required" }, 400);

@@ -7,7 +7,7 @@ compatibility_date = "2026-10-01"
 directory = "./public"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*"]
+run_worker_first = ["/api/*", "/.well-known/*"]
 
 # one-time pairing codes from desktop HUM: encrypted blobs only, 15 min TTL, deleted on first read
 [[kv_namespaces]]

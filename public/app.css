@@ -451,3 +451,474 @@ body:not(.is-playing) .eq i { animation-play-state: paused; transform: scaleY(.3
 .artist-page.open .ar-sub { animation-delay: .06s; } .artist-page.open .ar-actions { animation-delay: .12s; }
 
 [data-motion="reduced"] *, [data-motion="reduced"] *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
+
+/* ================================================================== colourful «Мой эфир» */
+.hero { --h1: #ff5a2a; --h2: #45e0b0; --h3: #b38cff; }
+.hero .aurora { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.hero .aurora i { position: absolute; width: 58%; aspect-ratio: 1; border-radius: 50%; filter: blur(42px); opacity: .55; transition: background-color 1.4s ease;
+  animation: auroraDrift 16s ease-in-out infinite alternate; will-change: transform; }
+.hero .aurora i:nth-child(1) { background: var(--h1); left: 2%; top: 8%; }
+.hero .aurora i:nth-child(2) { background: var(--h2); right: 0; top: 22%; animation-duration: 21s; animation-delay: -6s; }
+.hero .aurora i:nth-child(3) { background: var(--h3); left: 24%; bottom: -4%; animation-duration: 26s; animation-delay: -11s; }
+body.is-playing .hero .aurora i { opacity: .7; }
+@keyframes auroraDrift { 33% { transform: translate(14%, -10%) scale(1.15); } 66% { transform: translate(-10%, 8%) scale(.9); } 100% { transform: translate(6%, 12%) scale(1.1); } }
+.hero-play { color: #111; box-shadow: 0 10px 34px color-mix(in srgb, var(--h2) 55%, transparent); transition: transform .35s var(--spring), box-shadow 1s; }
+.chip .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: 0; }
+.chip.on .dot { box-shadow: 0 0 0 2px #fff6; }
+/* mix covers that look like their names */
+.m-rain { background: radial-gradient(circle at 30% 25%, #9fd3ff 0 3px, transparent 4px), radial-gradient(circle at 65% 55%, #9fd3ff 0 2px, transparent 3px), radial-gradient(circle at 45% 78%, #9fd3ff 0 2px, transparent 3px), linear-gradient(160deg, #1d4e89, #0b1a33); }
+.m-party { background: conic-gradient(from 200deg, #ff3cac, #784ba0, #2b86c5, #ff3cac); }
+.m-focus { background: repeating-radial-gradient(circle, #2de0c8 0 2px, #08302c 2px 8px); }
+.m-drive { background: linear-gradient(180deg, #ffb347 0%, #ff6a3d 45%, #3a1d4f 46%, #140b1c 100%); }
+.m-evening { background: radial-gradient(circle at 50% 40%, #ffcf7a, #b8661b 55%, #2a1406); }
+.m-dig { background: linear-gradient(135deg, #c8f53c, #1f6b3a 60%, #0b1f12); }
+.m-ru { background: linear-gradient(180deg, #f2f2f2 0 33%, #3a6df0 33% 66%, #e5383b 66%); }
+.m-hits { background: radial-gradient(circle at 70% 30%, #fff3, transparent 40%), linear-gradient(45deg, #ff5ca8, #ffb43d); }
+.m-fav { background: radial-gradient(circle at 50% 55%, #ff4d6d 0 22%, transparent 23%), radial-gradient(circle, #3a0d18, #12050a); }
+.m-new { background: conic-gradient(from 45deg, #58b2ff, #45e0b0, #c8f53c, #58b2ff); }
+.m-world { background: radial-gradient(circle at 35% 35%, #7fd1ff, #1f5fa8 55%, #0a1f3a); }
+.m-inst { background: repeating-linear-gradient(90deg, #f2e6c9 0 4px, #2b2116 4px 10px); }
+.m-rusnew { background: linear-gradient(135deg, #3a6df0, #e5383b); }
+
+/* galaxy hero: the stars bring their own light, the colour clouds step back */
+.hero .aurora { display: none; }
+.hero .name, .hero .sub { text-shadow: 0 2px 18px rgba(0,0,0,.65); }
+
+/* ================================================================== nebula hero: full-bleed space, quiet chrome */
+.hero.neb { height: min(132vw, 540px); display: block; margin: -4px -18px 0; }
+.hero.neb canvas { -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.hero.neb::after { display: none; }
+.hero.neb .htext { position: absolute; left: 20px; right: 96px; bottom: 30px; }
+.hero.neb .kick { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: rgba(255,255,255,.62); }
+.hero.neb .name { font-family: "SF Pro Display", -apple-system, system-ui, sans-serif; font-size: 40px; font-weight: 800; letter-spacing: -.025em; line-height: 1; margin-top: 6px; text-shadow: 0 2px 24px rgba(0,0,0,.55); }
+.hero.neb .sub { font-size: 13px; color: rgba(255,255,255,.72); margin-top: 7px; min-height: 17px; }
+.hero.neb .hero-play { position: absolute; right: 20px; bottom: 74px; margin: 0; width: 66px; height: 66px; color: #fff;
+  background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.28); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.3); }
+.hero.neb .srcs { background: rgba(0,0,0,.35); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.hero.neb .tune { background: rgba(0,0,0,.35); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+/* moods as text tabs with an underline */
+.moodtabs { display: flex; gap: 16px; margin-top: 14px; overflow-x: auto; scrollbar-width: none; }
+.moodtabs::-webkit-scrollbar { display: none; }
+.moodtabs .chip { background: none !important; color: rgba(255,255,255,.55) !important; padding: 0 0 6px; border-radius: 0; font-size: 13.5px; font-weight: 500; border-bottom: 1.5px solid transparent; animation: none; }
+.moodtabs .chip.on { color: #fff !important; border-bottom-color: #fff; font-weight: 600; }
+
+/* ================================================================== nebula as the backdrop of the whole app */
+.nebula-bg { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: calc(min(132vw, 540px) + var(--safe-t) + 70px); pointer-events: none; z-index: 0;
+  -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent); will-change: transform, opacity; }
+#pages { z-index: 1; }
+.top { z-index: 2; }
+.hero.neb .name, body.is-playing .hero.neb .name { animation: none !important; transform: none !important; }   /* the music moves the sky, not the title */
+
+/* page heads: the same big type as «Мой эфир», over the dimmed sky */
+.phead { position: relative; padding: 86px 2px 6px; }
+.phead .kick { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: rgba(255,255,255,.62); }
+.phead .ptitle { font-family: "SF Pro Display", -apple-system, system-ui, sans-serif; font-size: 40px; font-weight: 800; letter-spacing: -.025em; line-height: 1; margin-top: 6px; text-shadow: 0 2px 24px rgba(0,0,0,.55); }
+.phead .psub { font-size: 13px; color: rgba(255,255,255,.7); margin-top: 7px; min-height: 17px; }
+.phead .pacts { position: absolute; right: 2px; bottom: 6px; display: flex; gap: 8px; align-items: center; }
+.glassbtn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.24); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.25); transition: transform .35s var(--spring); }
+.glassbtn.big { width: 58px; height: 58px; }
+.glassbtn svg { width: 20px; height: 20px; }
+.glassbtn:active { transform: scale(.9); }
+.search.glass input { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.12); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-radius: 14px; height: 44px; }
+.search.glass svg { top: 13px; }
+#page-likes .moodtabs, #page-search .moodtabs { margin-top: 18px; }
+.moodtabs button { background: none !important; color: rgba(255,255,255,.55) !important; padding: 0 0 6px !important; border-radius: 0 !important; font-size: 13.5px; font-weight: 500;
+  border-bottom: 1.5px solid transparent; flex: none !important; white-space: nowrap; animation: none; }
+.moodtabs button.on { color: #fff !important; border-bottom-color: #fff; font-weight: 600; }
+.seg.moodtabs { background: none; padding: 0; gap: 18px; }
+
+/* «По вайбу»: accent surfaces get a soft depth instead of a flat fill */
+[data-accent="vibe"] .play, [data-accent="vibe"] .btn:not(.sec), [data-accent="vibe"] .chip.on, [data-accent="vibe"] .vibe-go, [data-accent="vibe"] button.pill.on {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ac) 92%, #fff), color-mix(in srgb, var(--ac) 72%, #1a1030)) !important;
+  box-shadow: 0 8px 26px color-mix(in srgb, var(--ac) 38%, transparent), inset 0 1px 0 rgba(255,255,255,.45); }
+[data-accent="vibe"] .tab.on { text-shadow: 0 0 14px color-mix(in srgb, var(--ac) 70%, transparent); }
+
+/* text tabs stay text even with the «По вайбу» accent: no filled pill behind the chosen one */
+[data-accent="vibe"] .moodtabs .chip.on, [data-accent="vibe"] .moodtabs button.on { background: none !important; box-shadow: none !important; }
+
+/* ================================================================== v20: capsule + new top (variant «Капсула с жестами» + «Приветствие и две кнопки») */
+/* the header now floats over the sky and slides away while you scroll down; pages keep their old top offset */
+.top { position: absolute; left: 0; right: 0; top: 0; z-index: 6; padding: calc(var(--safe-t) + 10px) 16px 6px; gap: 10px; transition: transform .5s var(--out), opacity .4s; }
+body.cap-min .top { transform: translateY(-110%); opacity: 0; pointer-events: none; }
+.page { padding-top: calc(var(--safe-t) + 58px); padding-bottom: calc(150px + var(--safe-b)); }
+.hello { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; text-align: left; }
+.hello-t { min-width: 0; display: flex; flex-direction: column; }
+.hello-t b { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 12px rgba(0,0,0,.5); }
+.hello-t small { font-size: 11.5px; color: rgba(255,255,255,.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ava { position: relative; width: 40px; height: 40px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #fff;
+  background: radial-gradient(circle at 30% 28%, #ffd1a8, transparent 52%), radial-gradient(circle at 72% 78%, #8a5cff, transparent 58%), #2a1d4a;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.16), 0 6px 18px rgba(0,0,0,.4); transition: transform .35s var(--spring); }
+.hello:active .ava { transform: scale(.92); }
+.ava .src { position: absolute; right: -3px; bottom: -3px; display: flex; }
+.ava .src i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #120f1c; margin-left: -5px; }
+.ava .src .ya { background: #ffd66b; } .ava .src .sc { background: #ff8a3d; }
+.ava .src i.off { display: none; }
+.top-acts { display: flex; gap: 8px; flex: none; }
+.glassbtn.sm { width: 40px; height: 40px; }
+.glassbtn.sm svg { width: 19px; height: 19px; }
+
+/* the capsule */
+.capsule { position: absolute; left: 10px; right: 10px; bottom: max(10px, calc(var(--safe-b) - 6px)); z-index: 7; border-radius: 28px; padding: 7px;
+  background: rgba(26,24,38,.5); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.07), 0 18px 40px -12px rgba(0,0,0,.75);
+  transition: left .6s var(--out), right .6s var(--out), transform .45s var(--out); transform: translateZ(0); }
+.cp-prog { position: absolute; left: 24px; right: 24px; top: 0; height: 2px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
+.cp-prog div { height: 100%; width: 100%; background: var(--ac); transform-origin: left; transform: scaleX(0); transition: transform .26s linear; }
+.capsule:has(#mini[hidden]) .cp-prog { display: none; }
+.cp-top { display: flex; align-items: center; gap: 8px; touch-action: none; padding: 1px 1px 0; }
+.cp-top .mini-hit { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.cp-top .cover.sm { width: 44px; height: 44px; border-radius: 14px; }
+.cp-top .glassbtn { width: 42px; height: 42px; flex: none; }
+.cp-top .glassbtn svg { width: 20px; height: 20px; }
+.cp-top .mini-text { transition: transform .32s var(--out), opacity .32s; }
+.cp-tabs { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); height: 46px; margin-top: 6px; overflow: hidden; transition: height .55s var(--out), margin .55s var(--out), opacity .35s; }
+.capsule:has(#mini[hidden]) .cp-tabs { margin-top: 0; }
+.cp-tabs .tab { height: 46px; flex-direction: row; gap: 7px; font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,.5); }
+.cp-tabs .tab svg { width: 19px; height: 19px; }
+.cp-tabs .tab.on { color: #fff; }
+.cp-tabs .tab-blob { top: 0; height: 46px; border-radius: 18px; background: rgba(255,255,255,.1); }
+body.cap-min .capsule { left: 34px; right: 34px; }
+body.cap-min .cp-tabs { height: 0; margin-top: 0; opacity: 0; pointer-events: none; }
+.capsule.lift { transition: none; }
+[data-shape="sharp"] .capsule { border-radius: 14px; } [data-shape="sharp"] .cp-tabs .tab-blob { border-radius: 9px; }
+.toast { bottom: calc(var(--safe-b) + 140px - var(--gap, 0px)); }
+
+/* devices sheet */
+.dev-row { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.dev-row:first-child { border-top: 0; }
+.dev-row .ico { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; background: var(--chip); }
+.dev-row .t { font-size: 14.5px; font-weight: 600; } .dev-row .s { font-size: 12px; color: var(--muted); }
+.dev-row .now { font-size: 11px; font-weight: 700; color: var(--ac); display: flex; gap: 6px; align-items: center; }
+.dev-row.soon { opacity: .55; }
+.dev-row .tag { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 10px; background: var(--chip); color: var(--muted); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 2px 0 14px; }
+.stats div { border-radius: 16px; padding: 11px 12px; background: var(--chip); }
+.stats b { display: block; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stats small { font-size: 11px; color: var(--muted); }
+
+/* v21: sign-in on the phone */
+.login-box { margin-top: 12px; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.05); display: grid; gap: 10px; }
+.login-box .s { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.login-box .s a { color: var(--text); }
+.login-box .bigcode { cursor: pointer; letter-spacing: .18em; }
+.login-box .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--on-ac); }
+a.btn.sec { color: var(--text); }
+.login-box .wait { display: flex; align-items: center; gap: 8px; }
+.spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.2); border-top-color: var(--ac); animation: spinr .8s linear infinite; flex: none; }
+@keyframes spinr { to { transform: rotate(360deg); } }
+.login-box .btn { margin-top: 0; padding: 10px 8px; font-size: 13px; }
+
+/* ================================================================== v24: HUM 2.7 on the web — «Колода», «Бумага», iOS player, compact dock */
+
+/* --- «Колода»: the home is a deck of station cards (Яндекс) */
+#page-wave.deckmode { overflow: hidden; display: flex; flex-direction: column; padding-left: 0; padding-right: 0; padding-bottom: 0; }
+.deck { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: var(--dock-h, calc(150px + var(--safe-b))); }
+.dk-head { display: flex; align-items: flex-end; gap: 10px; padding: 4px 18px 0 20px; }
+.dk-tt { flex: 1; min-width: 0; }
+.dk-tt .kick { font-size: 12px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.dk-title { font: 800 30px/1.1 var(--font); letter-spacing: -.02em; margin-top: 4px; }
+.dk-count { font-size: 13px; font-weight: 700; color: var(--muted); padding-bottom: 9px; font-variant-numeric: tabular-nums; }
+.dk-tune { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 13px; border-radius: 18px; margin-bottom: 2px; background: var(--chip); color: var(--text); font-size: 12.5px; font-weight: 700; }
+.dk-tune svg { width: 16px; height: 16px; }
+.dk-stage { position: relative; flex: 1; min-height: 0; margin-top: 14px; touch-action: none; }
+.dk-card { position: absolute; top: 0; border-radius: 36px; overflow: hidden; background: var(--bg-c); color: #fff; will-change: transform; transform-origin: 50% 50%;
+  box-shadow: 0 30px 60px -18px rgba(20,16,42,.55); }
+.dk-card > i { position: absolute; display: block; pointer-events: none; }
+.dk-l1 { width: 91%; aspect-ratio: 1; left: -18%; top: -8%; border-radius: 50%; background: radial-gradient(circle, var(--a), transparent 65%); }
+.dk-l2 { width: 97%; aspect-ratio: 1; right: -24%; top: 24%; border-radius: 50%; background: radial-gradient(circle, var(--b), transparent 65%); }
+.dk-card.live .dk-l1 { animation: dkFloat 7s ease-in-out infinite alternate; }
+.dk-card.live .dk-l2 { animation: dkFloat 9s ease-in-out infinite alternate-reverse; }
+@keyframes dkFloat { to { transform: translate(14px, -10px); } }
+.dk-shade { left: 0; right: 0; bottom: 0; height: 52%; background: linear-gradient(transparent, rgba(8,22,40,.92)); }
+.dk-veil { inset: 0; background: var(--bg-c); opacity: 0; }
+.dk-chips { position: absolute; left: 24px; top: 22px; display: flex; gap: 6px; }
+.dk-chips span { font-size: 11px; font-weight: 800; letter-spacing: .08em; padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,.18); }
+.dk-bot { position: absolute; left: 24px; right: 24px; bottom: 24px; }
+.dk-name { font: 800 40px/1.06 var(--font); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-desc { font-size: 14px; line-height: 1.45; color: rgba(255,255,255,.84); margin-top: 10px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.dk-row { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+.dk-play { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 22px; border-radius: 26px; background: #fff; color: var(--bg-c); font-size: 15px; font-weight: 800; transition: transform .3s var(--spring); }
+.dk-play:active { transform: scale(.94); }
+.dk-play svg { width: 18px; height: 18px; }
+.dk-covers { display: flex; }
+.dk-covers b { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--bg-c); background: rgba(255,255,255,.2) center/cover; margin-left: -10px; }
+.dk-covers b:first-child { margin-left: 0; }
+.dk-card.pulse { animation: dkPulse .5s var(--spring); }
+@keyframes dkPulse { 30% { scale: 1.04; } }
+.dk-dots { display: flex; justify-content: center; gap: 6px; margin-top: 14px; }
+.dk-dots i { width: 7px; height: 7px; border-radius: 4px; background: var(--mode); transition: width .35s var(--spring), background .3s; }
+.dk-dots i.on { width: 22px; background: var(--text); }
+.dk-hint { text-align: center; font-size: 12.5px; color: var(--muted); margin-top: 12px; }
+
+/* --- «Бумага»: a light theme for every tab. Dock, player and sheets stay dark on purpose. */
+body.paper #app { background: #ECE8E1; }
+body.paper .nebula-bg { opacity: 0; }
+body.paper #pages, body.paper .top { --text: #17141F; --muted: #5E5868; --dim: #8A8494; --panel: #E2DDD4; --chip: #DCD6CC; --chip-hover: #D3CCC1; --mode: #CFC8BC; --line: #D6CFC4; color: var(--text); }
+html[data-accent="mono"] body.paper #pages { --ac: #17141F; --on-ac: #fff; }
+body.paper .hello-t b { text-shadow: none; color: #17141F; }
+body.paper .hello-t small { color: #5E5868; }
+body.paper .top .glassbtn { background: rgba(23,20,31,.07); color: #17141F; box-shadow: inset 0 0 0 1px rgba(23,20,31,.08); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+body.paper #pages .field { background: rgba(23,20,31,.06); color: #17141F; }
+body.paper #pages .card { background: rgba(23,20,31,.05); }
+/* iOS keeps the clock white: a soft dark fade under it keeps it readable on the paper */
+.statusband { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 14px); z-index: 8; pointer-events: none; opacity: 0;
+  background: linear-gradient(rgba(23,20,31,.78), rgba(23,20,31,.45) 60%, transparent); transition: opacity .4s; }
+body.paper .statusband { opacity: 1; }
+
+/* --- scroll edge: lists fade out under the status bar instead of running into the clock */
+.edge { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 78px); z-index: 5; pointer-events: none; opacity: 0; transition: opacity .3s, height .4s var(--out);
+  background: linear-gradient(rgba(5,3,10,.95), rgba(5,3,10,.7) 55%, transparent); }
+body.cap-min .edge { height: calc(var(--safe-t) + 28px); }
+body.scrolled .edge { opacity: 1; }
+body.paper .edge { background: linear-gradient(rgba(236,232,225,.96), rgba(236,232,225,.72) 55%, transparent); }
+
+/* --- the dock never hides its tabs: while scrolling it only shrinks to icons */
+body.cap-min .cp-tabs { height: 38px; margin-top: 6px; opacity: 1; pointer-events: auto; }
+body.cap-min .cp-tabs .tab span { display: none; }
+body.cap-min .cp-tabs .tab-blob { height: 38px; }
+
+/* --- player: three bare glyphs; a bubble of light only under the finger */
+.pl-top .ib-space { width: 44px; height: 44px; flex: none; }
+.controls { justify-content: center; gap: 34px; margin-top: 8px; }
+.controls .cb.big, .controls .play { position: relative; background: none !important; box-shadow: none !important; color: #fff; }
+.controls .cb.big { width: 64px; height: 64px; }
+.controls .cb.big svg { width: 34px; height: 34px; }
+.controls .play { width: 84px; height: 84px; }
+.controls .play svg { width: 50px; height: 50px; }
+.controls .cb.big::before, .controls .play::before, .pl-tools .cb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(255,255,255,.13); transform: scale(.7); opacity: 0; transition: transform .35s var(--spring), opacity .25s; }
+.controls .cb.big:active::before, .controls .play:active::before, .pl-tools .cb:active::before { transform: scale(1); opacity: 1; }
+.controls svg { transition: transform .25s var(--spring); }
+.controls .cb.big:active svg, .controls .play:active svg { transform: scale(.9); }
+.pl-tools { display: flex; justify-content: space-evenly; margin-top: 10px; }
+.pl-tools .cb { position: relative; width: 44px; height: 44px; color: rgba(255,255,255,.6); }
+.pl-tools .cb.on { color: var(--ac); }
+.pl-tools .cb svg { width: 22px; height: 22px; }
+
+/* --- «Жидкое стекло» off: plain panels, nothing blurred live (for weaker phones) */
+body.noglass * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body.noglass .capsule { background: rgba(24,22,34,.96); }
+body.noglass .bsheet { background: #15131f; }
+
+/* --- deck settings sheet */
+.dk-list .dk-it { display: grid; grid-template-columns: 40px 1fr auto auto auto; gap: 8px; align-items: center; padding: 8px 0; }
+.dk-list .sw2 { width: 40px; height: 40px; border-radius: 12px; }
+.dk-list .t { font-size: 15px; font-weight: 700; }
+.dk-list .s { font-size: 12px; color: var(--muted); }
+.dk-list .off .t { color: var(--muted); }
+.dk-list .off .sw2 { opacity: .4; }
+.dk-list .mv { width: 34px; height: 34px; color: var(--muted); display: grid; place-items: center; }
+.dk-list .mv svg { width: 18px; height: 18px; }
+.dk-list .mv.up svg { transform: rotate(180deg); }
+.seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 16px; background: var(--chip); }
+.seg2 button { height: 42px; border-radius: 12px; font-weight: 700; color: var(--muted); }
+.seg2 button.on { background: var(--mode); color: var(--text); }
+
+/* «Бумага»: page heads and the underlined tabs were drawn for the dark sky */
+body.paper #pages .phead .kick, body.paper #pages .phead .psub, body.paper #pages .hero.neb .kick { color: var(--muted); }
+body.paper #pages .phead .ptitle { text-shadow: none; }
+body.paper #pages .moodtabs .chip, body.paper #pages .moodtabs button { color: rgba(23,20,31,.5) !important; }
+body.paper #pages .moodtabs .chip.on, body.paper #pages .moodtabs button.on { color: #17141F !important; border-bottom-color: #17141F; }
+body.paper #pages .hero .sub, body.paper #pages .hero .htext .sub { color: var(--muted); }
+body.paper #pages .hero .name { text-shadow: none; }
+
+/* v26 — on «Бумага» the capsule is milky light glass with dark ink, like the Android app */
+body.paper .capsule { --text: #17141F; --muted: #5E5868; --dim: #8A8494; color: #17141F;
+  background: rgba(251,249,245,.78); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1px rgba(23,20,31,.07), 0 18px 40px -14px rgba(40,30,20,.35); }
+body.paper.noglass .capsule { background: #F7F4EF; }
+body.paper .capsule .cp-prog { background: rgba(23,20,31,.12); }
+body.paper .capsule .cp-prog div { background: #17141F; }
+body.paper .capsule .cp-tabs .tab { color: rgba(23,20,31,.5); }
+body.paper .capsule .cp-tabs .tab.on { color: #17141F; }
+body.paper .capsule .cp-tabs .tab-blob { background: rgba(23,20,31,.09); box-shadow: inset 0 0 0 1px rgba(23,20,31,.06); }
+body.paper .capsule .mini-text .t { color: #17141F; }
+body.paper .capsule #miniPlay { background: #17141F; color: #fff; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* v27: a crisp top — no smeared glow behind the greeting, buttons blur the stars only lightly */
+.hello-t b { text-shadow: 0 1px 3px rgba(0,0,0,.45); }
+.top .glassbtn { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: inset 0 1px 0 rgba(255,255,255,.22); background: rgba(255,255,255,.1); }
+
+/* v28: the strip iOS keeps below the app is painted --under; the bottom of the screen melts into exactly that colour, so no seam */
+.player::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 160px; z-index: 0; pointer-events: none; background: linear-gradient(rgba(0,0,0,0), var(--under, #050505)); }
+.player .pl-in { z-index: 1; }
+#app::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 80px; z-index: 4; pointer-events: none; background: linear-gradient(rgba(0,0,0,0), var(--under, #000)); }
+
+/* v29: with a solid status bar the dark band under the clock is not needed */
+html.solidbar .statusband { display: none; }
+
+/* inside the native iPhone app the clock changes colour by itself: no dark band under it */
+html.app .statusband { display: none; }
+
+/* ===== v31 ===== */
+/* the player opens out of the capsule (clip-path from JS); nothing below the screen to peek out */
+.player { transform: none; transition: none; }
+.player.drag { transition: none !important; }
+/* sheets slide out by more than their own height: on iOS the painted area reaches below the layout viewport */
+@keyframes sheetUp { from { transform: translateY(calc(100% + 160px)); } }
+@keyframes sheetDown { to { transform: translateY(calc(100% + 160px)); } }
+/* only the two front cards cast a shadow: five big blurred shadows on moving layers cost frames on iPhone */
+.dk-card { box-shadow: none; }
+.dk-card[data-key="0"], .dk-card[data-key="1"], .dk-card[data-key="-1"] { box-shadow: 0 26px 50px -20px rgba(20,16,42,.5); }
+.dk-card:not(.live) .dk-l1, .dk-card:not(.live) .dk-l2 { animation: none; }
+/* settings: the three accents as labelled pills */
+.accs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.accp { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px; border-radius: 16px; background: var(--chip); color: var(--text); font-size: 12.5px; font-weight: 700; box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .2s; }
+.accp .sw { width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+.accp.on { box-shadow: inset 0 0 0 1.5px var(--text); }
+#lookBody .seg2 + .ap-row { margin-top: 10px; }
+/* liquid glass, as far as Safari lets a web page go: a thinner, brighter pane (more of what is behind shows
+   through, saturated), a specular rim lit from the top, a soft inner glow at the bottom edge */
+body:not(.noglass) .capsule { background: rgba(28,26,40,.34); -webkit-backdrop-filter: blur(16px) saturate(2) brightness(1.06); backdrop-filter: blur(16px) saturate(2) brightness(1.06);
+  box-shadow: inset 0 1px .5px rgba(255,255,255,.42), inset 0 -1px .5px rgba(255,255,255,.12), inset 0 0 0 .5px rgba(255,255,255,.2), inset 0 -10px 18px -12px rgba(255,255,255,.22), 0 14px 34px -12px rgba(0,0,0,.6); }
+body:not(.noglass) .capsule::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+  background: linear-gradient(170deg, rgba(255,255,255,.2), rgba(255,255,255,0) 34%, rgba(255,255,255,0) 72%, rgba(255,255,255,.07)); }
+body:not(.noglass) .capsule > * { position: relative; z-index: 1; }
+body:not(.noglass) .capsule > .cp-prog { position: absolute; }
+body.paper:not(.noglass) .capsule { background: rgba(252,250,246,.5); -webkit-backdrop-filter: blur(16px) saturate(1.8) brightness(1.04); backdrop-filter: blur(16px) saturate(1.8) brightness(1.04);
+  box-shadow: inset 0 1px .5px #fff, inset 0 -1px .5px rgba(255,255,255,.7), inset 0 0 0 .5px rgba(23,20,31,.08), inset 0 -12px 20px -14px rgba(255,255,255,.9), 0 14px 34px -14px rgba(40,30,20,.32); }
+body:not(.noglass) .glassbtn { box-shadow: inset 0 1px .5px rgba(255,255,255,.4), inset 0 0 0 .5px rgba(255,255,255,.18); }
+/* search, like the Android app: recent queries, your artists and playlists, genre tiles; artists and playlists in the results */
+.sr-h { display: flex; align-items: center; justify-content: space-between; margin: 22px 2px 10px; font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.sr-h button { font-size: 12.5px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text); padding: 6px 2px; }
+.sr-chips, .sr-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
+.sr-chips::-webkit-scrollbar, .sr-row::-webkit-scrollbar { display: none; }
+.sr-chip { display: flex; align-items: center; flex: none; border-radius: 999px; background: var(--chip); }
+.sr-chip button { height: 36px; padding: 0 4px 0 14px; font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.sr-chip .x { width: 32px; padding: 0; color: var(--muted); font-size: 16px; }
+.sr-row { gap: 14px; }
+.sr-ar { flex: none; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text); }
+.sr-ar .cv { width: 68px; height: 68px; border-radius: 50%; background: var(--chip) center/cover; display: grid; place-items: center; font-size: 22px; font-weight: 800; }
+.sr-ar .t { max-width: 76px; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr-pl { flex: none; width: 128px; display: flex; flex-direction: column; gap: 3px; text-align: left; color: var(--text); }
+.sr-pl .cv { width: 128px; height: 128px; border-radius: 18px; background: var(--chip) center/cover; margin-bottom: 5px; }
+.sr-pl .t { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr-pl .s { font-size: 11.5px; color: var(--muted); }
+.sr-genres { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sr-g { position: relative; height: 86px; border-radius: 20px; overflow: hidden; padding: 14px; text-align: left; display: flex; align-items: flex-end; color: #fff; background: linear-gradient(135deg, var(--a), var(--b)); }
+.sr-g i { position: absolute; right: -26px; top: -26px; width: 72px; height: 72px; border-radius: 50%; background: rgba(255,255,255,.16); }
+.sr-g span { position: relative; font-size: 15px; font-weight: 800; }
+.sr-g:active, .sr-pl:active, .sr-ar:active { transform: scale(.97); }
+/* avatar: a built-in picture or your own photo */
+.ava.pic { background-color: #222; background-size: cover; background-position: center; }
+.ava.pic #avaL { display: none; }
+.prof { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0 16px; }
+.prof-ava { width: 92px; height: 92px; border-radius: 50%; background: #2a1d4a center/cover; display: grid; place-items: center; font-size: 34px; font-weight: 800; color: #fff; box-shadow: 0 10px 30px -10px rgba(0,0,0,.6); }
+.prof-name { font-size: 20px; font-weight: 800; }
+.prof-pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
+.prof-pick button { width: 46px; height: 46px; border-radius: 50%; background: var(--chip) center/cover; transition: box-shadow .2s, transform .3s var(--spring); }
+.prof-pick button.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text); }
+.prof-pick button:active { transform: scale(.92); }
+.prof-pick .add { display: grid; place-items: center; background: none; box-shadow: inset 0 0 0 1.5px var(--muted); color: var(--text); }
+.prof-pick .add svg { width: 20px; height: 20px; }
+.prof-reset { font-size: 12.5px; color: var(--muted); padding: 8px; }
+.prof-pick button:not(.on):not(.add) { box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+
+/* ===== v32: player «Карта колоды» — the track is a station card on paper (or night) ===== */
+.player { background: #0D0E12; }
+body.paper .player { background: #ECE8E1; }
+.player .pl-bg { display: none; }
+.player .pl-in { padding: calc(var(--safe-t) + 8px) 18px calc(var(--safe-b) + 12px); gap: 0; }
+.player .pl-top { color: #F4F2EE; }
+body.paper .player .pl-top, body.paper .player .pl-top .ib { color: #17141F; }
+body.paper .player .pl-ctx { color: #5E5868; }
+.pl-deck { position: relative; flex: 1; min-height: 0; margin: 8px 0 6px; --pc-bg: #2A1570; --pc-a: #8F78FF; --pc-b: #FF5FA2; }
+.pl-under { position: absolute; left: 26px; right: 26px; top: 16px; bottom: -4px; border-radius: 34px; background: var(--pc-b); opacity: .45; transform: rotate(4deg); transition: background .6s; }
+.pl-card { position: absolute; inset: 0; border-radius: 34px; overflow: hidden; background: var(--pc-bg); color: #fff; display: flex; flex-direction: column; padding: 20px 22px 14px;
+  box-shadow: 0 30px 50px -28px rgba(30,20,40,.6); transition: transform .45s var(--out), opacity .3s, background-color .6s; will-change: transform; touch-action: pan-y; }
+.pl-card > i { position: absolute; width: 90%; aspect-ratio: 1; border-radius: 50%; pointer-events: none; transition: background .6s; }
+.pc-l1 { right: -30%; top: -22%; background: radial-gradient(circle, var(--pc-a), transparent 65%); opacity: .9; animation: dkFloat 8s ease-in-out infinite alternate; }
+.pc-l2 { left: -36%; bottom: 4%; background: radial-gradient(circle, var(--pc-b), transparent 65%); opacity: .75; animation: dkFloat 10s ease-in-out infinite alternate-reverse; }
+.pl-card > :not(i) { position: relative; }
+.pl-card .pl-tags { margin: 0; min-height: 26px; }
+.pl-card .pill { color: #fff; border: 0; background: rgba(255,255,255,.18); font-weight: 700; letter-spacing: .04em; }
+.pl-card button.pill.on { background: #fff; color: var(--pc-bg); }
+.pl-card .pl-stage { margin: 4px -22px 0; min-height: 120px; }
+.pl-card .pl-cover { width: min(56vw, 30vh, 250px); box-shadow: 0 18px 40px -12px rgba(0,0,0,.45); }
+.pl-card .pl-meta { margin-top: 4px; }
+.pl-card .pl-titles .t { font-size: clamp(26px, 8.4vw, 36px); font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
+.pl-card .pl-titles .s { color: rgba(255,255,255,.82); font-size: 15px; margin-top: 4px; }
+.pl-card .ar-link { text-decoration-color: rgba(255,255,255,.45); }
+.pl-card .seek { margin-top: 10px; }
+.pl-card .seek input::-webkit-slider-runnable-track { background: linear-gradient(#fff, #fff) 0/var(--p, 0%) 100% no-repeat, rgba(255,255,255,.28); }
+.pl-card .seek input::-webkit-slider-thumb { box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.pl-card .times { color: rgba(255,255,255,.78); }
+.pl-card .lyrics .ln { color: rgba(255,255,255,.42); }
+.pl-card .lyrics .ln.past { color: rgba(255,255,255,.6); }
+.pl-card .lyrics .ln.cur { color: #fff; text-shadow: none; }
+.player .controls { margin-top: 6px; gap: 40px; }
+body.paper .player .controls .cb.big, body.paper .player .controls .play { color: #17141F; }
+body.paper .player .controls .cb.big::before, body.paper .player .controls .play::before { background: rgba(23,20,31,.08); }
+.player .controls .play { width: 76px; height: 76px; }
+.player .controls .play svg { width: 46px; height: 46px; }
+.player .pl-tools { align-self: center; justify-content: center; gap: 4px; margin-top: 8px; padding: 6px; border-radius: 30px;
+  background: rgba(255,255,255,.08); box-shadow: inset 0 1px .5px rgba(255,255,255,.25), inset 0 0 0 .5px rgba(255,255,255,.12); }
+body.paper .player .pl-tools { background: rgba(255,255,255,.6); box-shadow: inset 0 1px .5px #fff, inset 0 0 0 .5px rgba(23,20,31,.08), 0 8px 20px -12px rgba(0,0,0,.25); }
+.player .pl-tools .cb { color: rgba(255,255,255,.75); }
+body.paper .player .pl-tools .cb { color: #17141F; }
+.player .pl-tools .cb.on, .player #plVibe.on { color: var(--ac); }
+.player .pl-tools .cb svg { width: 21px; height: 21px; }
+body.paper .player .pl-tools .cb::before { background: rgba(23,20,31,.08); }
+.player.stagger .pl-deck { animation: rise .6s var(--out) .04s backwards; }
+@media (max-height: 700px) { .pl-card .pl-cover { width: min(44vw, 24vh, 200px); } .pl-card .pl-titles .t { font-size: 26px; } }
+/* profile «Неделя»: avatar + name, the mood of the week as a deck card, top artists */
+.prof.wk { align-items: stretch; gap: 0; padding-top: 2px; }
+.wk-top { display: flex; align-items: center; gap: 12px; }
+.prof-ava.sm { width: 56px; height: 56px; font-size: 22px; flex: none; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px rgba(255,255,255,.2); }
+.wk-who { min-width: 0; }
+.wk .prof-name { font-size: 19px; }
+.wk-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.wk .prof-pick { justify-content: flex-start; margin-top: 14px; }
+.prof-pick .none { font-size: 13px; font-weight: 800; color: var(--text); background: var(--chip); }
+.wk-deck { position: relative; height: 232px; margin-top: 18px; }
+.wk-under { position: absolute; left: 22px; right: 22px; top: 14px; bottom: -6px; border-radius: 28px; transform: rotate(-4deg); opacity: .8; }
+.wk-card { position: absolute; inset: 0; border-radius: 28px; overflow: hidden; background: var(--bg-c); color: #fff; padding: 20px; display: flex; flex-direction: column; box-shadow: 0 20px 40px -22px rgba(0,0,0,.6); }
+.wk-card > i { position: absolute; display: block; pointer-events: none; }
+.wk-card > :not(i) { position: relative; }
+.wk-k { font-size: 11.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+.wk-t { font-size: 36px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; margin-top: 8px; }
+.wk-empty { margin-top: auto; font-size: 13.5px; line-height: 1.4; color: rgba(255,255,255,.85); }
+.wk-bars { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.wk-bar { display: flex; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 600; }
+.wk-bar span { width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk-bar i { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,.25); overflow: hidden; }
+.wk-bar b { display: block; height: 100%; border-radius: 4px; background: #fff; }
+.wk-ars { display: flex; flex-direction: column; }
+.wk-ar { display: flex; align-items: center; gap: 12px; padding: 7px 0; text-align: left; color: var(--text); }
+.wk-ar b { width: 16px; font-size: 15px; color: var(--muted); }
+.wk-ar .cv { width: 44px; height: 44px; border-radius: 50%; background: var(--chip) center/cover; flex: none; }
+.wk-ar .t { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk-ar em { font-style: normal; color: var(--muted); }
+.wk-go { display: flex; gap: 8px; margin-top: 16px; }
+.wk-go button { flex: 1; height: 46px; border-radius: 23px; background: var(--chip); color: var(--text); font-size: 13.5px; font-weight: 700; white-space: nowrap; padding: 0 8px; }
+.wk-go button.on { background: var(--text); color: var(--panel); }
+/* v33: the starry sky is gone on «Бумага» and when switched off (placeNebula writes an inline opacity, so hide it outright) */
+body.paper .nebula-bg, body.nostars .nebula-bg { display: none !important; }
+.cover-fly { position: fixed; z-index: 22; background: #222 center/cover no-repeat; transform-origin: 0 0; pointer-events: none; will-change: transform; box-shadow: 0 18px 40px -12px rgba(0,0,0,.45); }
+/* v37: rows that bleed to the screen edge match the page's 18px gutter; pages never scroll sideways */
+.sr-chips, .sr-row { margin: 0 -18px; padding: 0 18px; }
+.page { overflow-x: hidden; overscroll-behavior-x: none; }
+/* v38: saving tracks */
+#plSave.busy svg { animation: savePulse 1s ease-in-out infinite; }
+@keyframes savePulse { 50% { opacity: .3; transform: translateY(2px); } }
+.act-toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 150px); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px;
+  padding: 8px 8px 8px 16px; border-radius: 999px; background: rgba(24,22,30,.94); color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 10px 30px -10px rgba(0,0,0,.6); animation: actIn .4s var(--out); white-space: nowrap; }
+@keyframes actIn { from { opacity: 0; transform: translate(-50%, 12px); } }
+.act-toast button { height: 36px; padding: 0 16px; border-radius: 18px; background: #fff; color: #17141F; font-weight: 800; font-size: 13.5px; }
+
+/* v39: saved-on-phone marks and the «Загрузить всё» button */
+.row.saved .d::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #4cd07d; margin-right: 6px; vertical-align: 1px; }
+.phead .psub.off { color: #4cd07d; min-height: 0; }
+.phead .psub.off:empty { display: none; }
+#likesSave svg { width: 20px; height: 20px; }
+#likesSave.busy svg { animation: savePulse 1s ease-in-out infinite; }
+#likesSave.on { color: #4cd07d; }
+
+/* inside the iPhone app on iOS 26 the shell draws a native Liquid Glass capsule on top: ours stays only for touches */
+html.nglass .capsule { background: transparent !important; box-shadow: none !important; border-color: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.nglass .capsule > * { opacity: 0 !important; }
+html.nglass .capsule::before, html.nglass .capsule::after { display: none !important; }

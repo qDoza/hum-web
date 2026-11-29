@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "39";
+const VERSION = "40";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -2644,9 +2644,10 @@ function frame(ms) {
     drawPlayer(t, dt);
     const cv = coverEl;
     spin = S.look.spin && S.look.cover !== "square" ? (spin + dt * 9 * viz.level) % 360 : spin * 0.9;
-    put(cv, "scale", (1 + viz.low * 0.11 + viz.hit * 0.06).toFixed(3));
+    put(cv, "scale", lyricsOpen ? "1" : (1 + viz.low * 0.11 + viz.hit * 0.06).toFixed(3));
     put(cv, "rotate", (spin + Math.sin(t * 1.7) * viz.mid * 2).toFixed(1) + "deg");
-    if (!swiping && S.look.motion !== "reduced") {
+    if (lyricsOpen) put(cv, "translate", "");
+    else if (!swiping && S.look.motion !== "reduced") {
       const sh = viz.hit > 0.55 ? (viz.hit - 0.55) * 9 : 0;
       put(cv, "translate", sh ? `${((Math.random() - 0.5) * sh).toFixed(1)}px ${((Math.random() - 0.5) * sh).toFixed(1)}px` : "");
     }
@@ -2665,12 +2666,54 @@ let lyricsOpen = false, lyricsKey = null, lyricsReq = 0, timed = [], activeLine 
 function setLyrics(open) {
   const t = cur();
   if (open && t && !t.hasLyrics) return toast(t.src === "sc" ? "SoundCloud не отдаёт тексты песен" : "Для этого трека текста нет");
+  if (open === lyricsOpen) return;
   lyricsOpen = open;
-  $("#lyrics").hidden = !open;
-  $("#plStage").classList.toggle("lyr", open);
+  lyrFlip(open);
   if (open) loadLyrics();
   renderPlayer();
 }
+
+// The text opens like a page turning in place: the cover and the title fly into the top-left corner of the card and
+// shrink there, the lines rise in under them; closing flies them back. FLIP: measure, switch the layout, measure again,
+// then animate each piece from where it was to where it now is — only transforms and opacity, so it stays smooth.
+const LYR_EASE = "cubic-bezier(.22, 1, .36, 1)";
+let lyrAnims = [];
+function lyrFlip(open) {
+  const card = $("#plCard"), cover = $("#plCover"), titles = $("#plTitles"), meta = card.querySelector(".pl-meta"), ly = $("#lyrics"), tags = $("#plTags");
+  lyrAnims.forEach(a => a.finish()); lyrAnims = [];
+  const reduced = S.look.motion === "reduced" || !playerOpen;
+  const first = [cover, titles].map(el => el.getBoundingClientRect());
+  if (open) ly.hidden = false;
+  card.classList.toggle("lyr", open);
+  $("#plStage").classList.toggle("lyr", open);
+  if (reduced) { if (!open) ly.hidden = true; return; }
+  const last = [cover, titles].map(el => el.getBoundingClientRect());
+  const dur = 560;
+  [cover, titles].forEach((el, i) => {
+    const f = first[i], l = last[i];
+    if (!l.width || !l.height) return;
+    const k = i === 0 ? f.width / l.width : f.height / l.height;
+    lyrAnims.push(el.animate([
+      { transformOrigin: "0 0", transform: `translate(${f.left - l.left}px, ${f.top - l.top}px) scale(${k})` },
+      { transformOrigin: "0 0", transform: "none" },
+    ], { duration: dur, easing: LYR_EASE }));
+  });
+  if (open) {
+    lyrAnims.push(ly.animate([{ opacity: 0, transform: "translateY(28px)" }, { opacity: 1, transform: "none" }], { duration: 520, delay: 120, easing: LYR_EASE, fill: "backwards" }));
+    lyrAnims.push(tags.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }));
+  } else {
+    // the text is lifted off first, then the stage below gets its cover back
+    const fade = ly.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(18px)" }], { duration: 200, easing: "ease-in", fill: "forwards" });
+    fade.onfinish = () => { if (!lyricsOpen) ly.hidden = true; fade.cancel(); };
+    lyrAnims.push(fade);
+    lyrAnims.push(tags.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, delay: 220, easing: "ease-out", fill: "backwards" }));
+    lyrAnims.push($("#plRings").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, delay: 260, fill: "backwards" }));
+  }
+  lyrAnims.push(meta.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 300 }));
+}
+// the small cover / title in the corner bring the big cover back
+$("#plCover").addEventListener("click", () => { if (lyricsOpen) setLyrics(false); });
+$("#plTitles").addEventListener("click", e => { if (lyricsOpen && !e.target.closest(".ar-link")) setLyrics(false); });
 
 async function loadLyrics() {
   const t = cur(), box = $("#lyricsIn"), wrap = $("#lyrics");
@@ -3433,3 +3476,5 @@ function nativeLike() {
   try { window.webkit.messageHandlers.hum.postMessage({ nowLiked: !!t && isLiked(t), hasTrack: !!t }); } catch {}
 }
 audio.addEventListener("playing", nativeLike);
+// local testing only (wrangler dev): lets the dev tools drive the player without an account
+if (location.hostname === "localhost" || location.hostname === "127.0.0.1") window.__hum = { P, setLyrics, openPlayer, closePlayer, renderPlayer, go };

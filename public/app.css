@@ -922,3 +922,15 @@ body.paper .nebula-bg, body.nostars .nebula-bg { display: none !important; }
 html.nglass .capsule { background: transparent !important; box-shadow: none !important; border-color: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 html.nglass .capsule > * { opacity: 0 !important; }
 html.nglass .capsule::before, html.nglass .capsule::after { display: none !important; }
+
+/* v40: text mode — the cover and the title sit small in the top-left corner of the card, the lines fill the rest */
+.pl-card.lyr .pl-tags { display: none; }
+.pl-card.lyr .pl-meta { order: -1; margin: 0; min-height: 58px; padding-left: 70px; cursor: pointer; }
+.pl-card.lyr .pl-titles .t { font-size: 19px; letter-spacing: -.01em; line-height: 1.15; }
+.pl-card.lyr .pl-titles .s { font-size: 13.5px; margin-top: 2px; }
+.pl-card .pl-stage.lyr .pl-cover { position: absolute; left: 22px; top: -68px; width: 58px; opacity: 1; pointer-events: auto; cursor: pointer;
+  box-shadow: 0 8px 18px -8px rgba(0,0,0,.5); transition: opacity .35s; }
+.pl-card .pl-stage.lyr { margin-top: 10px; }
+.pl-card .lyrics { animation: none; }
+.pl-card .lyrics-in { padding: 18% 0 40%; }
+.pl-card.lyr .seek { margin-top: 6px; }

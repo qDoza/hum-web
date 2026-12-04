@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "42";
+const VERSION = "43";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -2116,42 +2116,176 @@ function flyCover(from, to, fromR, toR, ms) {
   return a;
 }
 const coverR = r => S.look.cover === "square" ? 18 : r.width / 2;
-const PL_MS = 640, PL_MID = 0.48, PL_SEG = "cubic-bezier(.35,0,.15,1)";
-// the three shapes of the player on its way down (dy: how far it was dragged): the whole screen, the lower half
-// (the top edge has come down, the sides still touch the screen), and the capsule itself
-function plShapes(dy = 0) {
-  const H = pl.offsetHeight || innerHeight, midTop = Math.max(0, H * 0.5 - dy);
-  return [`inset(0px 0px 0px 0px round 44px)`, `inset(${midTop}px 0px 0px 0px round 40px)`, capClip(dy)];
+// v43 «Волна»: the capsule and the player are one object. Every piece of the player is a piece of the capsule that
+// moved: the capsule's pill grows into the player and into the card, the small cover into the big one, the capsule's
+// line of text into the title, ▶ into the big button (back / forward slide out from under it), the thin line into the
+// seek bar; the tabs leave down past the edge and the tools come up from there. The pieces start one after another,
+// a wave rolling up from the capsule (and back down when closing). While it runs the real pieces hide and copies on
+// one layer above everything do the moving; at the end the copies sit exactly on the real ones and are dropped.
+const PL_MS = 560;
+const plEase = (() => {
+  const x1 = .32, y1 = .72, x2 = 0, y2 = 1, f = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  return x => { if (x <= 0) return 0; if (x >= 1) return 1; let lo = 0, hi = 1, t = x; for (let i = 0; i < 24; i++) { t = (lo + hi) / 2; if (f(x1, x2, t) < x) lo = t; else hi = t; } return f(y1, y2, t); };
+})();
+// when each piece moves, as parts of the whole time; closing has its own order (what led on the way up trails down)
+const WAVE_OPEN = { bg: [0, .74], card: [.05, .8], coverY: [.1, .86], coverS: [.18, .9], text: [.26, 1], ctrl: [.3, 1] };
+const WAVE_CLOSE = { ctrl: [0, .55], text: [0, .72], coverS: [.08, .7], coverY: [.26, 1], card: [.2, .95], bg: [.26, 1] };
+const mix = (a, b, t) => a + (b - a) * t;
+const clamp01 = x => Math.min(1, Math.max(0, x));
+const sstep = (a, b, t) => { const x = clamp01((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+const boxOf = el => { const r = el?.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
+// a copy that looks the same outside its usual place: every computed style that matters is written inline
+const SNAP = ["display", "flexDirection", "alignItems", "justifyContent", "gap", "padding", "boxSizing", "borderRadius", "backgroundColor", "backgroundImage",
+  "backgroundSize", "backgroundPosition", "backgroundRepeat", "color", "fill", "stroke", "fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "lineHeight",
+  "textAlign", "textTransform", "whiteSpace", "overflow", "textOverflow", "boxShadow", "opacity", "borderWidth", "borderStyle", "borderColor", "position", "left", "top",
+  "right", "bottom", "width", "height", "transform", "filter", "visibility", "flex"];
+const kebab = k => k.replace(/[A-Z]/g, m => "-" + m.toLowerCase());
+function snap(src) {
+  const el = src.cloneNode(true);
+  const walk = (s, d) => {
+    if (!d || d.nodeType !== 1) return;
+    const cs = getComputedStyle(s);
+    let css = "";
+    for (const k of SNAP) { const v = cs[k]; if (v) css += `${kebab(k)}:${v};`; }
+    d.removeAttribute("id"); d.removeAttribute("class");
+    d.style.cssText = css + "animation:none;transition:none;";
+    for (let i = 0; i < s.children.length; i++) walk(s.children[i], d.children[i]);
+  };
+  walk(src, el);
+  el.style.position = "absolute"; el.style.left = "0"; el.style.top = "0"; el.style.margin = "0";
+  el.style.right = "auto"; el.style.bottom = "auto"; el.style.transformOrigin = "0 0"; el.style.transform = "none";
+  return el;
 }
-// the cover's three places on screen: big in the player, medium in the lowered half, small in the capsule
-function coverPath(big, mini, dy = 0) {
-  const H = pl.offsetHeight || innerHeight, W = innerWidth, top = Math.max(0, H * 0.5 - dy) + dy;
-  const s = Math.min(W * 0.36, 150);
-  const mid = { left: W * 0.34 - s / 2, top: top + (H - top) * 0.42 - s / 2, width: s, height: s };
-  return [big, mid, mini];
-}
-// one copy of the cover flies along the path; [rects] go from open to closed, played backwards when opening
-function flyPath(rects, radii, ms, opening) {
+let plMorphing = null;
+function morphStop() { const m = plMorphing; if (!m) return; plMorphing = null; cancelAnimationFrame(m.raf); m.end(); }
+// open: true = capsule → player. dy: how far the player was dragged down before closing
+function plMorph(open, dy = 0) {
+  morphStop();
+  const capEl = $("#capsule"), plIn = $("#plIn");
+  // measure the real places, not a moment of some small animation of their own (a new title sliding in, say)
+  for (const a of pl.getAnimations({ subtree: true })) { try { if (a.effect?.getTiming().iterations !== Infinity) a.finish(); } catch {} }
+  const cap = boxOf(capEl), P = pl.getBoundingClientRect();
+  const R = {
+    cv0: boxOf($("#miniCover")), cv1: boxOf(coverEl),
+    t0: boxOf($("#miniTitle")), t1: boxOf($("#plTitle")), a0: boxOf($("#miniSub")), a1: boxOf($("#plArtist")),
+    bar1: boxOf($("#seek")), times1: boxOf(pl.querySelector(".times")),
+    play0: boxOf($("#miniPlay")), play1: boxOf($("#plPlay")), prev1: boxOf($("#plPrev")), next1: boxOf($("#plNext")),
+    card1: boxOf($("#plCard")), tags1: boxOf($("#plTags")), tools1: boxOf(pl.querySelector(".pl-tools")), top1: boxOf(pl.querySelector(".pl-top")),
+    tabs0: boxOf($("#tabs")),
+  };
+  const finish = () => {
+    plIn.style.visibility = ""; capEl.classList.remove("morphing");
+    pl.style.clipPath = ""; pl.style.opacity = "";
+    if (open) {
+      // the decorations that have no partner in the capsule settle in softly
+      for (const el of [$("#plRings"), pl.querySelector(".pl-under"), lyricsOpen ? $("#lyrics") : null]) el?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
+    } else {
+      pl.hidden = true; pl.classList.remove("drag"); pl.style.transform = ""; pl.style.transition = "";
+      window.HUM_GLASS && nativeTick();
+    }
+  };
+  if (S.look.motion === "reduced" || !cap || !R.card1) { finish(); return; }
+  const H = innerHeight, CR = Math.min(cap.height / 2, 30);
+  const lay = document.createElement("div");
+  lay.className = "pl-morph";
+  document.body.appendChild(lay);
+  const add = (el, r) => { el.style.width = r.width + "px"; el.style.height = r.height + "px"; lay.appendChild(el); return el; };
+  const at = (el, x, y, k = 1) => { el.style.transform = `translate(${x}px,${y}px) scale(${k})`; };
+  // the card: its colour and its glows, without its content
+  const cardEl = $("#plCard"), card = snap(cardEl);
+  [...card.children].forEach((c, i) => { if (cardEl.children[i]?.tagName !== "I") c.remove(); });
+  card.style.overflow = "hidden"; lay.appendChild(card);
+  const cardR = parseFloat(getComputedStyle(cardEl).borderTopLeftRadius) || 34;
+  const tags = R.tags1 && add(snap($("#plTags")), R.tags1);
+  // the progress line → the seek bar (and the times under it)
+  const bar = document.createElement("div");
+  bar.style.cssText = "position:absolute;left:0;top:0;overflow:hidden;background:rgba(255,255,255,.2)";
+  const fill = document.createElement("i");
+  fill.style.cssText = `position:absolute;left:0;top:0;bottom:0;width:${(audio.duration ? audio.currentTime / audio.duration : 0) * 100}%;background:var(--ac)`;
+  bar.appendChild(fill); lay.appendChild(bar);
+  const times = R.times1 && add(snap(pl.querySelector(".times")), R.times1);
+  // the cover
   const t = cur(), img = t?.big || t?.cover;
-  if (!img || rects.some(r => !r?.width)) return null;
-  const to = rects[opening ? 0 : 2];
-  const el = document.createElement("div");
-  el.className = "cover-fly";
-  el.style.cssText = `left:${to.left}px;top:${to.top}px;width:${to.width}px;height:${to.height}px;background-image:url('${img}')`;
-  document.body.appendChild(el);
-  const frames = rects.map((r, i) => {
-    const k = r.width / to.width;
-    return { transform: `translate(${r.left - to.left}px,${r.top - to.top}px) scale(${k})`, borderRadius: `${radii[i] / k}px`, offset: [0, PL_MID, 1][i], easing: PL_SEG };
-  });
-  const a = el.animate(frames, { duration: ms, easing: "linear", direction: opening ? "reverse" : "normal", fill: "forwards" });
-  a.finished.catch(() => {}).then(() => el.remove());
-  return a;
+  const cv = document.createElement("div");
+  cv.className = "cover-fly"; cv.style.cssText = `position:absolute;left:0;top:0;width:100px;height:100px;z-index:auto;${img ? `background-image:url('${img}')` : ""}`;
+  lay.appendChild(cv);
+  // the text: the player's title and artist, started at the size and place of the capsule's line
+  const tt = R.t1 && add(snap($("#plTitle")), R.t1), ta = R.a1 && add(snap($("#plArtist")), R.a1);
+  const fs = el => parseFloat(getComputedStyle(el).fontSize) || 14;
+  const kt = fs($("#miniTitle")) / fs($("#plTitle")), ka = fs($("#miniSub")) / fs($("#plArtist"));
+  // the buttons: ▶ of the capsule turns into the big one (both copies ride the same path, one gives way to the other)
+  const pBig = R.play1 && add(snap($("#plPlay")), R.play1), pMini = R.play0 && R.play1 && add(snap($("#miniPlay")), R.play0);
+  const prev = R.prev1 && add(snap($("#plPrev")), R.prev1), next = R.next1 && add(snap($("#plNext")), R.next1);
+  const tools = R.tools1 && add(snap(pl.querySelector(".pl-tools")), R.tools1);
+  const top = R.top1 && add(snap(pl.querySelector(".pl-top")), R.top1);
+  const tabs = R.tabs0 && add(snap($("#tabs")), R.tabs0);
+
+  const W = open ? WAVE_OPEN : WAVE_CLOSE;
+  // progress of each piece at time f (0..1), 0 = capsule, 1 = player
+  const prog = (k, f) => { const [a, b] = W[k]; const e = plEase(clamp01((f - a) / (b - a))); return open ? e : 1 - e; };
+  const lerpR = (a, b, p) => ({ left: mix(a.left, b.left, p), top: mix(a.top, b.top, p), width: mix(a.width, b.width, p), height: mix(a.height, b.height, p) });
+  const draw = f => {
+    const pb = prog("bg", f), pc = prog("card", f), py = prog("coverY", f), ps = prog("coverS", f), pt = prog("text", f), pk = prog("ctrl", f);
+    // the player itself is the capsule's pill, growing; it starts see-through over the capsule's glass
+    const bg = lerpR(cap, P, pb);
+    pl.style.clipPath = `inset(${bg.top - P.top}px ${P.right - bg.left - bg.width}px ${P.bottom - bg.top - bg.height}px ${bg.left - P.left}px round ${mix(CR, 40, pb)}px)`;
+    pl.style.opacity = sstep(0, .35, pb);
+    if (top) { const y = R.top1.top + (bg.top - P.top) - 60 * (1 - pb); at(top, R.top1.left, y); top.style.clipPath = `inset(${Math.max(0, bg.top - y)}px 0px 0px 0px)`; }
+    if (tabs) at(tabs, R.tabs0.left, R.tabs0.top + (H + 20 - R.tabs0.top) * pb);
+    // the card grows out of the capsule and takes its colour on the way
+    const cd = lerpR(cap, R.card1, pc);
+    Object.assign(card.style, { transform: `translate(${cd.left}px,${cd.top}px)`, width: cd.width + "px", height: cd.height + "px", borderRadius: mix(CR, cardR, pc) + "px", opacity: sstep(0, .75, pc) });
+    if (tags) at(tags, cd.left + (R.tags1.left - R.card1.left) * pc, cd.top + (R.tags1.top - R.card1.top) * pc, Math.max(.01, pc));
+    // the cover: rises with one timing, grows with another, so it clears the text on the way
+    if (R.cv0 && R.cv1) {
+      const s = mix(R.cv0.width, R.cv1.width, ps), x = mix(R.cv0.left, R.cv1.left, ps), y = mix(R.cv0.top, R.cv1.top, py);
+      Object.assign(cv.style, { transform: `translate(${x}px,${y}px)`, width: s + "px", height: s + "px", borderRadius: mix(coverR(R.cv0) / R.cv0.width, coverR(R.cv1) / R.cv1.width, ps) * s + "px" });
+    }
+    // the line of text, one object all the way
+    if (tt && R.t0) { const k = mix(kt, 1, pt); at(tt, mix(R.t0.left, R.t1.left, pt), mix(R.t0.top, R.t1.top, pt), k); tt.style.width = mix(R.t0.width / kt, R.t1.width, pt) + "px"; }
+    if (ta && R.a0) { const k = mix(ka, 1, pt); at(ta, mix(R.a0.left, R.a1.left, pt), mix(R.a0.top, R.a1.top, pt), k); ta.style.width = mix(R.a0.width / ka, R.a1.width, pt) + "px"; }
+    // the seek bar grows out from under the line of text and rides with it, so the two never cross
+    if (R.a0 && R.bar1) {
+      const y1 = R.bar1.top + R.bar1.height / 2 - 2, y0 = R.a0.bottom + 6;
+      const b = { left: mix(R.a0.left, R.bar1.left, pt), top: mix(y0, y1, pt), width: R.bar1.width * pt, height: mix(2, 4, pt) };
+      Object.assign(bar.style, { transform: `translate(${b.left}px,${b.top}px)`, width: b.width + "px", height: b.height + "px", borderRadius: b.height / 2 + "px" });
+      if (times) { at(times, R.times1.left, b.top + (R.times1.top - y1)); times.style.opacity = sstep(.55, 1, pt); }
+    } else bar.style.display = "none";
+    // ▶ grows into the big button; back / forward come out from under it
+    if (pBig && R.play0) {
+      const s = mix(R.play0.width, R.play1.width, pk), x = mix(R.play0.left, R.play1.left, pk), y = mix(R.play0.top, R.play1.top, pk);
+      at(pBig, x, y, s / R.play1.width); pBig.style.opacity = sstep(0, .45, pk);
+      at(pMini, x, y, s / R.play0.width); pMini.style.opacity = 1 - sstep(0, .45, pk);
+      const cx = x + s / 2, cy = y + s / 2;
+      for (const [el, r] of [[prev, R.prev1], [next, R.next1]]) {
+        if (!el) continue;
+        const k = mix(.3, 1, pk);
+        at(el, mix(cx - r.width * k / 2, r.left, pk), mix(cy - r.height * k / 2, r.top, pk), k);
+        el.style.opacity = sstep(0, .3, pk);
+      }
+    }
+    if (tools) at(tools, R.tools1.left, R.tools1.top + (H + 20 - R.tools1.top) * (1 - pk));
+  };
+  plIn.style.visibility = "hidden";
+  capEl.classList.add("morphing");
+  const m = { raf: 0, end: () => { lay.remove(); finish(); } };
+  plMorphing = m;
+  draw(0);
+  const t0 = performance.now(), dur = PL_MS;
+  const tick = now => {
+    if (plMorphing !== m) return;
+    const f = Math.min(1, (now - t0) / dur);
+    draw(f);
+    if (f < 1) m.raf = requestAnimationFrame(tick);
+    else { plMorphing = null; m.end(); }
+  };
+  m.raf = requestAnimationFrame(tick);
+  window.__morphDraw = location.hostname === "localhost" || location.hostname === "127.0.0.1" ? draw : undefined;
 }
-function hideCovers(on) { for (const el of [$("#plCover"), $("#miniCover")]) el.style.visibility = on ? "hidden" : ""; }
 function openPlayer() {
   if (playerOpen) return;
-  const from = $("#miniCover").getBoundingClientRect();
   playerOpen = true;
+  morphStop();
   if (window.HUM_GLASS) nativeTick();
   clearTimeout(closePlayer.t);
   plInStop();
@@ -2160,41 +2294,23 @@ function openPlayer() {
   pl.getAnimations().forEach(a => a.cancel());
   pl.style.transition = "none";
   pl.style.transform = "";
-  pl.style.opacity = "";
+  pl.style.opacity = "0";
   pl.style.clipPath = "";
   renderPlayer(); onTime();
-  void pl.offsetWidth;
-  const to = coverEl.getBoundingClientRect();
-  if (flyPath(coverPath(to, from), [coverR(to), coverR(to) * 0.8, from.width / 2], PL_MS, true)) { hideCovers(true); clearTimeout(openPlayer.t); openPlayer.t = setTimeout(() => hideCovers(false), PL_MS); }
-  // the capsule swells into a card, the card rises to the whole screen; the content comes in over the last part
-  const [full, mid, cap] = plShapes();
-  pl.animate([{ clipPath: cap, opacity: 0 }, { clipPath: cap, opacity: 1, offset: .08, easing: PL_SEG }, { clipPath: mid, offset: 1 - PL_MID, easing: PL_SEG }, { clipPath: full }],
-    { duration: PL_MS, easing: "linear" });
   pl.classList.add("open");
-  $("#plIn").animate([{ opacity: 0, transform: "translateY(60px)" }, { opacity: 1, transform: "none" }],
-    { duration: PL_MS * 0.6, delay: PL_MS * 0.35, easing: PL_EASE, fill: "backwards" });
-  $("#plRings").animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: PL_MS + 200 });
+  void pl.offsetWidth;
+  plMorph(true);
 }
 function closePlayer() {
   if (!playerOpen) return;
   playerOpen = false;
   const m = /translateY\((-?[\d.]+)px\)/.exec(pl.style.transform || ""), dy = m ? +m[1] : 0;
-  const from = coverEl.getBoundingClientRect(), to = $("#miniCover").getBoundingClientRect();
   clearTimeout(openPlayer.t);
-  if (flyPath(coverPath(from, to, dy), [coverR(from), coverR(from) * 0.8, to.width / 2], PL_MS, false)) hideCovers(true);
-  pl.classList.remove("open", "drag");
-  // the sketch: the top edge comes down (the cover rides inside), then the lower half folds into the capsule; only
-  // when it is exactly the capsule does it melt into the real one underneath — the capsule itself never hides
-  const [full, mid, cap] = plShapes(dy);
-  pl.style.transition = "none";
-  pl.animate([{ clipPath: full, opacity: 1, easing: PL_SEG }, { clipPath: mid, offset: PL_MID, easing: PL_SEG }, { clipPath: cap, opacity: 1, offset: .88 }, { clipPath: cap, opacity: 0 }],
-    { duration: PL_MS, easing: "linear", fill: "forwards" });
+  morphStop();
   plInStop();
-  $("#plIn").animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(50px) scale(.96)" }], { duration: PL_MS * 0.22, easing: "ease-in", fill: "forwards" });
-  closePlayer.t = setTimeout(() => {
-    if (playerOpen) return;
-    pl.hidden = true; pl.getAnimations().forEach(a => a.cancel()); pl.style.clipPath = ""; pl.style.transition = ""; pl.style.transform = ""; pl.style.opacity = ""; plInStop(); hideCovers(false); window.HUM_GLASS && nativeTick();
-  }, PL_MS + 20);
+  pl.style.transition = "none";
+  pl.classList.remove("open");
+  plMorph(false, dy);
 }
 
 // gestures: drag the player down to close it; swipe the cover sideways for next / previous; double-tap it to like
@@ -3471,7 +3587,7 @@ function glassState() {
   const r = cap.getBoundingClientRect();
   // the glass is drawn only while the capsule is what you actually see there
   const hit = r.width > 0 && document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height - 4, 30));
-  const show = !!hit && cap.contains(hit) && !playerOpen && !document.hidden;
+  const show = !!hit && cap.contains(hit) && !playerOpen && !plMorphing && !document.hidden;
   const t = cur(), miniOn = !$("#mini").hidden && !!t;
   const tabs = [...document.querySelectorAll("#tabs .tab")];
   return {
@@ -3513,4 +3629,4 @@ function nativeLike() {
 }
 
 // local testing only (wrangler dev): lets the dev tools drive the player without an account
-if (location.hostname === "localhost" || location.hostname === "127.0.0.1") window.__hum = { P, setLyrics, openPlayer, closePlayer, renderPlayer, go };
+if (location.hostname === "localhost" || location.hostname === "127.0.0.1") window.__hum = { P, setLyrics, openPlayer, closePlayer, renderPlayer, go, get morphing() { return plMorphing; }, get open() { return playerOpen; } };

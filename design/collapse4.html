@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сворачивание плеера HUM · по эскизу</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday product mock-up, calm, about motion
+   IDEA the capsule grows into the player as one object: every piece of the player is a piece of the capsule that moved
+   PICTURE four live HUM phones on one shared frame slider
+   COLOUR HUM night: ground #0b0a10, card violet→pink, glass capsule, accent #8f78ff
+   TYPE Manrope 800 titles + Manrope text
+   LAYOUT laptop: title row + frame slider, four phones in a row (2×2 narrower), notes under each; phone: one per row */
+:root{color-scheme:dark;--bg:#0b0a10;--ink:#f4f2ee;--mute:#a19caf;--line:rgba(255,255,255,.1);--ac:#8f78ff;--pk:#ff5fa2}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(3vw,16px)}
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px;max-width:1340px;margin:0 auto 18px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;font-weight:800;text-wrap:balance}
+.lead{margin:0;color:var(--mute);max-width:66ch}
+.ctl{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit}
+.btn{height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font-weight:700;font-size:14px;cursor:pointer}
+.btn:hover{background:rgba(255,255,255,.1)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.btn[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:#fff}
+.scrub{max-width:1340px;margin:0 auto 28px;display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:12px 18px;border-radius:22px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.scrub label{font-weight:800;font-size:14px;white-space:nowrap}
+.scrub input{flex:1 1 240px;accent-color:var(--ac);height:28px}
+.scrub output{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;width:5ch;text-align:right}
+.marks{display:flex;gap:6px;flex-wrap:wrap}
+.marks button{height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:none;color:var(--mute);font-size:12.5px;font-weight:700;cursor:pointer}
+.marks button:hover{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:34px 18px;max-width:1340px;margin:0 auto}
+.col{display:flex;flex-direction:column;align-items:center;gap:14px}
+.phone{position:relative;width:300px;height:640px;border-radius:44px;overflow:hidden;background:#05040a;box-shadow:0 0 0 7px #1c1a24,0 0 0 8px #2c2936,0 30px 60px -20px rgba(0,0,0,.8);flex:none;user-select:none;-webkit-user-select:none}
+.app{position:absolute;inset:0;background:radial-gradient(120% 60% at 20% 0%,#2a1b55 0%,transparent 60%),radial-gradient(80% 50% at 100% 30%,#3a1240 0%,transparent 60%),#07060c}
+.app::before{content:"";position:absolute;inset:0;background-image:radial-gradient(1px 1px at 20% 30%,#fff8,transparent),radial-gradient(1px 1px at 70% 12%,#fff9,transparent),radial-gradient(1.5px 1.5px at 85% 44%,#fff7,transparent),radial-gradient(1px 1px at 40% 60%,#fff6,transparent),radial-gradient(1px 1px at 12% 80%,#fff5,transparent)}
+.sb{position:absolute;top:14px;left:26px;right:22px;display:flex;justify-content:space-between;font-size:13px;font-weight:700;z-index:12}
+.island{position:absolute;top:10px;left:50%;width:90px;height:26px;margin-left:-45px;border-radius:14px;background:#000;z-index:13}
+.ptitle{position:absolute;top:62px;left:18px;font-size:30px;font-weight:800;letter-spacing:-.02em}
+.psub{position:absolute;top:102px;left:18px;font-size:12px;color:var(--mute)}
+.rows{position:absolute;top:132px;left:14px;right:14px}
+.row{display:flex;align-items:center;gap:10px;height:50px}
+.row i{width:38px;height:38px;border-radius:9px;flex:none}
+.row b{display:block;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row span{display:block;font-size:11px;color:var(--mute)}
+.row em{margin-left:auto;font-style:normal;font-size:11px;color:var(--mute)}
+/* the shape: the capsule when closed, the player when open */
+.pl{position:absolute;inset:0;z-index:5;cursor:pointer}
+.pl.open{cursor:default}
+.plbg,.top{position:absolute;inset:0}
+.plbg{-webkit-backdrop-filter:blur(16px) saturate(1.9);backdrop-filter:blur(16px) saturate(1.9);box-shadow:inset 0 1px .5px rgba(255,255,255,.3)}
+.top{pointer-events:none}
+.topin{position:absolute;inset:0}
+.pl.open .top{pointer-events:auto}
+.down{position:absolute;top:46px;left:14px;width:36px;height:36px;display:grid;place-items:center;border:0;background:none;color:var(--ink);cursor:pointer;border-radius:50%}
+.ctx{position:absolute;top:54px;left:0;right:0;text-align:center;font-size:10.5px;letter-spacing:.1em;color:var(--mute);font-weight:700}
+.cardbg{position:absolute;overflow:hidden;pointer-events:none}
+.cardbg::before{content:"";position:absolute;inset:0;opacity:var(--g,1);background:radial-gradient(90% 70% at 100% 0%,#8f78ff 0%,transparent 60%),radial-gradient(80% 60% at 0% 90%,#ff5fa2 0%,transparent 60%),#3a1f7a}
+/* every moving piece sits at 0,0 and is placed by transform */
+.o{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;z-index:8}
+.cv{width:168px;height:168px;border-radius:50%;box-shadow:0 18px 40px -12px rgba(0,0,0,.6);background:conic-gradient(from 210deg,#ff5fa2,#ffcc5c,#5ce1e6,#8f78ff,#ff5fa2)}
+.tt{font-weight:800;letter-spacing:-.02em;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ta{white-space:nowrap}
+.seekl{height:4px;border-radius:2px;background:rgba(255,255,255,.25);overflow:hidden}
+.seekl::before{content:"";position:absolute;left:0;top:0;bottom:0;width:38%;background:#fff}
+.chips{display:flex;gap:6px;z-index:7}
+.chips span{font-size:9.5px;font-weight:800;letter-spacing:.06em;background:rgba(255,255,255,.2);padding:5px 9px;border-radius:12px;white-space:nowrap}
+.bt{display:grid;place-items:center;color:var(--ink)}
+.tabs{width:264px;height:40px;display:flex;align-items:center;justify-content:space-around;font-size:12px;font-weight:700;color:var(--mute);z-index:7}
+.tabs .on{color:var(--ink);background:rgba(255,255,255,.12);padding:9px 14px;border-radius:20px}
+.tools{width:236px;height:46px;border-radius:23px;background:rgba(255,255,255,.08);box-shadow:inset 0 1px .5px rgba(255,255,255,.25);display:flex;justify-content:space-around;align-items:center;z-index:7}
+.tools i{width:18px;height:18px;border-radius:5px;border:2px solid rgba(255,255,255,.7)}
+.meta{text-align:center;max-width:310px}
+.meta h2{margin:0 0 4px;font-size:20px;font-weight:800;letter-spacing:-.01em}
+.meta p{margin:0;color:var(--mute);font-size:14.5px}
+.tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;padding:3px 9px;border-radius:10px;margin-bottom:6px;background:rgba(143,120,255,.18);color:#cfc4ff}
+.why{max-width:1340px;margin:34px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.why div{padding:18px 20px;border-radius:20px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.why h3{margin:0 0 6px;font-size:16px;font-weight:800}
+.why p{margin:0;color:var(--mute);font-size:14.5px}
+</style>
+</head>
+<body>
+<section class="band">
+  <div class="head">
+    <div>
+      <h1>Капсула и плеер — один предмет</h1>
+      <p class="lead">Ничего не возникает из воздуха: каждая часть плеера — это часть капсулы, которая просто доехала до своего места. Обложка, название, исполнитель, кнопка ▶, полоска — в одном экземпляре. Нажми на капсулу, чтобы открыть, стрелку вниз — чтобы свернуть.</p>
+    </div>
+    <div class="ctl">
+      <button class="btn" id="all">Развернуть все</button>
+      <button class="btn" id="slow" aria-pressed="false">Замедлить ×4</button>
+    </div>
+  </div>
+  <div class="scrub">
+    <label for="fr">Кадр</label>
+    <input type="range" id="fr" min="0" max="1000" value="0">
+    <output id="fro">0%</output>
+    <div class="marks"><button data-p="0">капсула</button><button data-p="250">25%</button><button data-p="500">50%</button><button data-p="750">75%</button><button data-p="1000">открыт</button></div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="why">
+    <div><h3>Что откуда берётся</h3><p>Фон капсулы растёт в фон плеера, капсула же вырастает в цветную карточку. Кнопка ▶ из капсулы становится большой кнопкой, а «назад» и «вперёд» выезжают из-под неё. Тонкая полоска внизу капсулы растягивается в перемотку.</p></div>
+    <div><h3>Куда девается лишнее</h3><p>Вкладки «Эфир / Любимое / Поиск» уезжают вниз за край экрана, а панель инструментов плеера выезжает оттуда же навстречу. Стрелка «свернуть» приезжает вместе с верхним краем плеера.</p></div>
+    <div><h3>Текст</h3><p>Название и исполнитель — одна и та же строка, которая едет по прямой и растёт. Чтобы она не наехала на обложку, варианты по-разному разводят их во времени или в раскладке.</p></div>
+  </div>
+</section>
+<script>
+{
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = x => Math.min(1, Math.max(0, x));
+const ss = (a, b, t) => { const x = clamp((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+function bezier(x1, y1, x2, y2) {
+  const f = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  return x => { if (x <= 0) return 0; if (x >= 1) return 1; let lo = 0, hi = 1, t = x; for (let i = 0; i < 28; i++) { t = (lo + hi) / 2; if (f(x1, x2, t) < x) lo = t; else hi = t; } return f(y1, y2, t); };
+}
+const E = bezier(.32, .72, 0, 1);
+
+const LAY = {
+  std: { cover: { x: 66, y: 132, s: 168 }, title: { x: 32, y: 362, f: 26, w: 236 }, artist: { x: 32, y: 396, f: 12.5 }, chips: true },
+  row: { cover: { x: 32, y: 318, s: 96 }, title: { x: 142, y: 332, f: 21, w: 128 }, artist: { x: 142, y: 362, f: 12.5 }, chips: true },
+  top: { cover: { x: 66, y: 184, s: 168 }, title: { x: 32, y: 106, f: 26, w: 236 }, artist: { x: 32, y: 140, f: 12.5 }, chips: false },
+};
+const MINI = { cover: { x: 18, y: 528, s: 40 }, title: { x: 68, y: 530, f: 13 }, artist: { x: 68, y: 548, f: 11 } };
+const ALL = [0, 1];
+const V = [
+  { id: "tail", tag: "вариант 1", name: "Хвостик", lay: "std", d: 540,
+    win: { bg: ALL, card: ALL, cover: ALL, coverY: ALL, coverS: [.1, 1], text: [.1, 1], ctrl: [.14, 1] },
+    winClose: { coverS: [0, .75], coverY: [.2, 1], text: [0, .8] },
+    note: "Всё едет одновременно, только строка с названием на долю секунды отстаёт от обложки, пропускает её вперёд и уходит под неё." },
+  { id: "row", tag: "вариант 2", name: "Обложка слева", lay: "row", d: 520, glue: true,
+    win: { bg: ALL, card: ALL, cover: ALL, text: ALL, ctrl: ALL },
+    note: "В плеере обложка стоит слева, название справа от неё — как в капсуле, только крупно. Строка всё время держится рядом с обложкой, вся группа просто растёт." },
+  { id: "top", tag: "вариант 3", name: "Название сверху", lay: "top", d: 560,
+    win: { bg: ALL, card: ALL, cover: [.08, 1], text: [0, .82], ctrl: [.05, 1] },
+    note: "В плеере название стоит над обложкой. Строка уходит вверх чуть раньше обложки, и они ни разу не пересекаются." },
+  { id: "wave", tag: "вариант 4", name: "Волна", lay: "std", d: 700,
+    win: { bg: [0, .74], card: [.05, .8], cover: [.1, .86], coverY: [.1, .86], coverS: [.18, .9], text: [.26, 1], ctrl: [.3, 1] },
+    winClose: { ctrl: [0, .7], text: [0, .72], coverS: [.08, .7], coverY: [.26, 1], card: [.2, .95], bg: [.26, 1] },
+    note: "Части трогаются одна за другой: фон, карточка, обложка, текст, кнопки — как волна, которая прокатывается от капсулы вверх." },
+];
+
+const svg = (p, s) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>`;
+const PAUSE = s => svg('<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>', s), PREV = s => svg('<path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/>', s), NEXT = s => svg('<path d="M15.5 5H18v14h-2.5zM4 5v14l10.5-7z"/>', s);
+const DOWN = svg('<path d="M5 8.5 12 15.5 19 8.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>', 24);
+const ROWS = [["Sorry Jack", "Virtuals", "3:30", "#e9e4da"], ["i_fe3l_l1kE_A_GOD", "incasation", "1:56", "#4b2b8a"], ["SUPERFRESH", "ELLA, ХОЛОД", "3:13", "#ff8db8"], ["Rari", "KVPV", "2:39", "#55505e"], ["I Just Threw Out The Love", "Weezer", "2:37", "#c8a35a"], ["credits song", "onda andar", "2:17", "#3aa0e0"], ["Нож в спину", "Инструкция", "2:22", "#8b6b4a"]];
+const phone = v => { const L = LAY[v.lay]; return `<div class="col"><div class="phone" id="ph-${v.id}">
+  <div class="island"></div><div class="sb"><span>2:20</span><span>●●● 14</span></div>
+  <div class="app"><div class="ptitle">Любимое</div><div class="psub">629 треков · на телефоне 281</div>
+    <div class="rows">${ROWS.map(r => `<div class="row"><i style="background:${r[3]}"></i><div><b>${r[0]}</b><span>${r[1]}</span></div><em>${r[2]}</em></div>`).join("")}</div></div>
+  <div class="pl"><div class="plbg"></div><div class="cardbg"></div>
+    <div class="top"><div class="topin"><button class="down" data-close aria-label="Свернуть">${DOWN}</button><div class="ctx">ЛЮБИМОЕ</div></div></div></div>
+  <div class="o tabs"><span>Эфир</span><span class="on">Любимое</span><span>Поиск</span></div>
+  <div class="o tools">${"<i></i>".repeat(6)}</div>
+  ${L.chips ? `<div class="o chips"><span>ЯНДЕКС</span><span>ЭЛЕКТРОНИКА</span></div>` : ""}
+  <div class="o seekl"></div>
+  <div class="o bt prev">${PREV(28)}</div><div class="o bt next">${NEXT(28)}</div><div class="o bt play">${PAUSE(40)}</div>
+  <div class="o cv"></div>
+  <div class="o tt" style="font-size:${L.title.f}px;width:${L.title.w}px">i_fe3l_l1kE_A_GOD XDDD</div>
+  <div class="o ta" style="font-size:${L.artist.f}px">incasation</div>
+</div>
+<div class="meta"><span class="tag">${v.tag}</span><h2>${v.name}</h2><p>${v.note}</p></div>
+<button class="btn" data-toggle="${v.id}">Развернуть</button></div>`; };
+const grid = document.getElementById("grid");
+grid.innerHTML = V.map(phone).join("");
+
+const R = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), w: lerp(a.w, b.w, t), h: lerp(a.h, b.h, t), r: lerp(a.r, b.r, t) });
+const CAPR = { x: 10, y: 520, w: 280, h: 108, r: 28 }, FULLR = { x: 0, y: 0, w: 300, h: 640, r: 44 }, CARDR = { x: 14, y: 86, w: 272, h: 380, r: 30 };
+const SEEK0 = { x: 22, y: 574, w: 256, h: 2, r: 1 }, SEEK1 = { x: 32, y: 442, w: 236, h: 4, r: 2 };
+const PLAY0 = { x: 255, y: 539, s: 18 }, PLAY1 = { x: 130, y: 486, s: 40 }, PREV1 = { x: 72, y: 492, s: 28 }, NEXT1 = { x: 200, y: 492, s: 28 };
+const at = (el, x, y, k = 1) => { el.style.transform = `translate(${x}px,${y}px) scale(${k})`; };
+const inset = r => `inset(${r.y}px ${300 - r.x - r.w}px ${640 - r.y - r.h}px ${r.x}px round ${r.r}px)`;
+
+// t: linear time 0..1; open: direction. Each piece runs the same curve inside its own window of time;
+// closing runs the windows mirrored, so whatever led on the way up trails on the way down
+function place(v, t, open) {
+  const ph = st[v.id].ph, q = s => ph.querySelector(s), L = LAY[v.lay];
+  const P = k => { const W = !open && v.winClose?.[k]; if (W) return 1 - E(clamp((t - W[0]) / (W[1] - W[0])));
+    const [a, b] = v.win[k]; return open ? E(clamp((t - a) / (b - a))) : 1 - E(clamp((t - (1 - b)) / (b - a))); };
+  const has = k => v.win[k] || (!open && v.winClose?.[k]);
+  const pb = P("bg"), pc = P("card"), pv = P("cover"), pt = P("text"), pk = P("ctrl");
+  const pvy = has("coverY") ? P("coverY") : pv, pvs = has("coverS") ? P("coverS") : pv;
+  // background and the card: both start as the capsule
+  const bg = R(CAPR, FULLR, pb);
+  q(".plbg").style.clipPath = inset(bg); q(".top").style.clipPath = inset(bg);
+  q(".plbg").style.background = `rgba(${lerp(36, 13, pb)},${lerp(32, 14, pb)},${lerp(54, 18, pb)},${lerp(.55, 1, pb)})`;
+  q(".topin").style.transform = `translateY(${bg.y - 70 * (1 - pb)}px)`;
+  const cd = R(CAPR, CARDR, pc), card = q(".cardbg");
+  Object.assign(card.style, { left: cd.x + "px", top: cd.y + "px", width: cd.w + "px", height: cd.h + "px", borderRadius: cd.r + "px" });
+  card.style.setProperty("--g", ss(0, .75, pc));
+  const ch = q(".chips"); if (ch) at(ch, cd.x + 16 * pc, cd.y + 16 * pc, pc);
+  // the progress line rides just under the text (same timing), so they never cross
+  const sk = R(SEEK0, SEEK1, v.glue ? pc : pt), se = q(".seekl");
+  Object.assign(se.style, { width: sk.w + "px", height: sk.h + "px", borderRadius: sk.r + "px" }); at(se, sk.x, sk.y);
+  // the cover
+  const c = { x: lerp(MINI.cover.x, L.cover.x, pvs), y: lerp(MINI.cover.y, L.cover.y, pvy), s: lerp(MINI.cover.s, L.cover.s, pvs) };
+  at(q(".cv"), c.x, c.y, c.s / 168);
+  // the text: one line, in a straight line (or held beside the cover)
+  if (v.glue) {
+    at(q(".tt"), c.x + c.s + lerp(10, 14, pv), c.y + lerp(2, 14, pv), lerp(MINI.title.f / L.title.f, 1, pv));
+    at(q(".ta"), c.x + c.s + lerp(10, 14, pv), c.y + lerp(20, 44, pv), lerp(MINI.artist.f / L.artist.f, 1, pv));
+  } else {
+    at(q(".tt"), lerp(MINI.title.x, L.title.x, pt), lerp(MINI.title.y, L.title.y, pt), lerp(MINI.title.f / L.title.f, 1, pt));
+    at(q(".ta"), lerp(MINI.artist.x, L.artist.x, pt), lerp(MINI.artist.y, L.artist.y, pt), lerp(MINI.artist.f / L.artist.f, 1, pt));
+  }
+  q(".ta").style.color = `rgba(${lerp(161, 255, pt)},${lerp(156, 255, pt)},${lerp(175, 255, pt)},${lerp(1, .85, pt)})`;
+  // the play button grows into the big one; back / forward slide out from under it
+  const pl = { x: lerp(PLAY0.x, PLAY1.x, pk), y: lerp(PLAY0.y, PLAY1.y, pk), s: lerp(PLAY0.s, PLAY1.s, pk) };
+  at(q(".play"), pl.x, pl.y, pl.s / 40);
+  const ctr = { x: pl.x + pl.s / 2, y: pl.y + pl.s / 2 };
+  [[".prev", PREV1], [".next", NEXT1]].forEach(([sel, to]) => {
+    const k = lerp(.3, 1, pk), s = 28 * k;
+    at(q(sel), lerp(ctr.x - s / 2, to.x, pk), lerp(ctr.y - s / 2, to.y, pk), k);
+    q(sel).style.opacity = ss(0, .3, pk);
+  });
+  // the tabs leave down past the edge, the tools come up from there
+  at(q(".tabs"), 18, 576 + 140 * pb);
+  at(q(".tools"), 32, 558 + 140 * (1 - pk));
+}
+
+const st = {};
+V.forEach(v => { st[v.id] = { ph: document.getElementById("ph-" + v.id), open: false, raf: 0 }; });
+const slow = () => document.getElementById("slow").getAttribute("aria-pressed") === "true" ? 4 : 1;
+function setOpen(id, open) {
+  const s = st[id]; s.open = open;
+  s.ph.querySelector(".pl").classList.toggle("open", open);
+  s.ph.parentElement.querySelector("[data-toggle]").textContent = open ? "Свернуть" : "Развернуть";
+}
+function run(id, open) {
+  const v = V.find(x => x.id === id), s = st[id], dur = v.d * slow(), t0 = performance.now();
+  cancelAnimationFrame(s.raf);
+  setOpen(id, open);
+  const tick = now => { const t = Math.min(1, (now - t0) / dur); place(v, t, open); if (t < 1) s.raf = requestAnimationFrame(tick); };
+  s.raf = requestAnimationFrame(tick);
+}
+grid.addEventListener("click", e => {
+  const t = e.target.closest("[data-toggle]");
+  if (t) return run(t.dataset.toggle, !st[t.dataset.toggle].open);
+  const ph = e.target.closest(".phone"); if (!ph) return;
+  const id = ph.id.slice(3);
+  if (e.target.closest("[data-close]") && st[id].open) run(id, false);
+  else if (!st[id].open && e.target.closest(".pl")) run(id, true);
+});
+document.getElementById("all").addEventListener("click", e => {
+  const open = V.some(v => !st[v.id].open);
+  V.forEach(v => { if (st[v.id].open !== open) run(v.id, open); });
+  e.target.textContent = open ? "Свернуть все" : "Развернуть все";
+});
+document.getElementById("slow").addEventListener("click", e => e.target.setAttribute("aria-pressed", String(slow() === 1)));
+const fr = document.getElementById("fr"), fro = document.getElementById("fro");
+function seek(n) {
+  fr.value = n; fro.textContent = Math.round(n / 10) + "%";
+  V.forEach(v => { cancelAnimationFrame(st[v.id].raf); place(v, n / 1000, true); setOpen(v.id, n >= 1000); });
+}
+fr.addEventListener("input", () => seek(+fr.value));
+document.querySelector(".marks").addEventListener("click", e => { const b = e.target.closest("[data-p]"); if (b) seek(+b.dataset.p); });
+window.__place = place; window.__V = V;
+seek(0);
+}
+</script>
+</body>
+</html>

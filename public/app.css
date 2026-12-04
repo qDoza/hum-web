@@ -934,3 +934,8 @@ html.nglass-on .capsule::before, html.nglass-on .capsule::after { display: none 
 .pl-card .lyrics { animation: none; }
 .pl-card .lyrics-in { padding: 18% 0 40%; }
 .pl-card.lyr .seek { margin-top: 6px; }
+
+/* v43: the player grows out of the capsule as one object — the moving copies live on this layer */
+.pl-morph { position: fixed; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; contain: layout paint; }
+.pl-morph > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.capsule.morphing > :not(.cp-prog) { visibility: hidden; }

@@ -943,3 +943,13 @@ html.nglass-on .capsule::before, html.nglass-on .capsule::after { display: none 
 /* the iOS glass fades in over .18s: the web capsule's content fades out over the same time, no double image */
 html.nglass-fade .capsule > * { animation: capFade .18s linear forwards; }
 @keyframes capFade { to { opacity: 0; } }
+
+/* v45: glass switched off = plain frosted glass: a soft even blur, see-through, no rim, no shine, no extra colour */
+body.noglass .capsule { background: rgba(26,24,36,.58) !important; -webkit-backdrop-filter: blur(22px) !important; backdrop-filter: blur(22px) !important;
+  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.1), 0 14px 34px -14px rgba(0,0,0,.55); }
+body.paper.noglass .capsule { background: rgba(250,248,244,.66) !important; box-shadow: inset 0 0 0 .5px rgba(23,20,31,.08), 0 14px 34px -14px rgba(40,30,20,.28); }
+/* v45: in the iPhone app the native glass capsule draws the line in its own type; ours uses the same sizes,
+   so handing over from one to the other changes nothing you can see */
+html.nglass body:not(.noglass) .cp-top .mini-text .t { font-size: 15px; line-height: 20px; }
+html.nglass body:not(.noglass) .cp-top .mini-text .s { font-size: 12.5px; line-height: 17px; }
+html.nglass body:not(.noglass) .cp-top .cover.sm { border-radius: 11px; }

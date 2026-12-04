@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "44";
+const VERSION = "45";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -105,6 +105,7 @@ function applyLook() {
   // the page under the app shows through the home-indicator strip on iPhone: paint it in the theme too
   root.style.background = document.body.style.background = L.theme === "paper" ? "#ECE8E1" : "#05040a"; frame.under = null;
   document.body.classList.toggle("noglass", L.glass === false);
+  if (window.HUM_GLASS) setTimeout(nativeTick, 0);
   document.body.classList.toggle("nostars", L.stars === false);
   const coverRgb = (typeof viz !== "undefined" ? viz.target : [200, 200, 200]).map(Math.round);
   // «По вайбу»: the light, pastel side of the nebula now on screen (deep space → lavender, aurora → mint…)
@@ -2233,6 +2234,9 @@ function plMorph(open, dy = 0, fromGlass = false) {
   const tt = R.t1 && add(snap($("#plTitle")), R.t1), ta = R.a1 && add(snap($("#plArtist")), R.a1);
   const fs = el => parseFloat(getComputedStyle(el).fontSize) || 14;
   const kt = fs($("#miniTitle")) / fs($("#plTitle")), ka = fs($("#miniSub")) / fs($("#plArtist"));
+  // the player's artist line also names the album; near the capsule the capsule's own line takes over, so the
+  // morph ends on exactly what the capsule shows (no swap of text on the last frame)
+  const ma = R.a0 && ta && add(snap($("#miniSub")), R.a0);
   // the buttons: ▶ of the capsule turns into the big one (both copies ride the same path, one gives way to the other)
   const pBig = R.play1 && add(snap($("#plPlay")), R.play1), pMini = R.play0 && R.play1 && add(snap($("#miniPlay")), R.play0);
   const prev = R.prev1 && add(snap($("#plPrev")), R.prev1), next = R.next1 && add(snap($("#plNext")), R.next1);
@@ -2266,7 +2270,8 @@ function plMorph(open, dy = 0, fromGlass = false) {
     // (x from the card's left edge, y from its bottom edge: the text sits low in the card both in the capsule and in the player)
     const inX = (a, b) => cd.left + mix(a - cap.left, b - R.card1.left, pt), inY = (a, b) => cd.top + cd.height - mix(cap.bottom - a, R.card1.bottom - b, pt);
     if (tt && R.t0) { const k = mix(kt, 1, pt); at(tt, inX(R.t0.left, R.t1.left), inY(R.t0.top, R.t1.top), k); tt.style.width = mix(R.t0.width / kt, R.t1.width, pt) + "px"; }
-    if (ta && R.a0) { const k = mix(ka, 1, pt); at(ta, inX(R.a0.left, R.a1.left), inY(R.a0.top, R.a1.top), k); ta.style.width = mix(R.a0.width / ka, R.a1.width, pt) + "px"; }
+    if (ta && R.a0) { const k = mix(ka, 1, pt); at(ta, inX(R.a0.left, R.a1.left), inY(R.a0.top, R.a1.top), k); ta.style.width = mix(R.a0.width / ka, R.a1.width, pt) + "px";
+      if (ma) { const o = sstep(.08, .4, pt); ta.style.opacity = o; ma.style.opacity = 1 - o; at(ma, inX(R.a0.left, R.a1.left), inY(R.a0.top, R.a1.top), k / ka); ma.style.width = mix(R.a0.width / ka, R.a1.width, pt) * ka + "px"; } }
     // the seek bar grows out from under the line of text and rides with it, so the two never cross
     if (R.a0 && R.bar1) {
       const y1 = R.bar1.top + R.bar1.height / 2 - 2, y0 = R.a0.bottom + 6;
@@ -3616,7 +3621,7 @@ function glassState() {
   const r = cap.getBoundingClientRect();
   // the glass is drawn only while the capsule is what you actually see there
   const hit = r.width > 0 && document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height - 4, 30));
-  const show = !!hit && cap.contains(hit) && !playerOpen && !plMorphing && !document.hidden;
+  const show = S.look.glass !== false && !!hit && cap.contains(hit) && !playerOpen && !plMorphing && !document.hidden;
   const t = cur(), miniOn = !$("#mini").hidden && !!t;
   const tabs = [...document.querySelectorAll("#tabs .tab")];
   return {

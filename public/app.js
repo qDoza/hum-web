@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "41";
+const VERSION = "42";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -2116,6 +2116,37 @@ function flyCover(from, to, fromR, toR, ms) {
   return a;
 }
 const coverR = r => S.look.cover === "square" ? 18 : r.width / 2;
+const PL_MS = 640, PL_MID = 0.48, PL_SEG = "cubic-bezier(.35,0,.15,1)";
+// the three shapes of the player on its way down (dy: how far it was dragged): the whole screen, the lower half
+// (the top edge has come down, the sides still touch the screen), and the capsule itself
+function plShapes(dy = 0) {
+  const H = pl.offsetHeight || innerHeight, midTop = Math.max(0, H * 0.5 - dy);
+  return [`inset(0px 0px 0px 0px round 44px)`, `inset(${midTop}px 0px 0px 0px round 40px)`, capClip(dy)];
+}
+// the cover's three places on screen: big in the player, medium in the lowered half, small in the capsule
+function coverPath(big, mini, dy = 0) {
+  const H = pl.offsetHeight || innerHeight, W = innerWidth, top = Math.max(0, H * 0.5 - dy) + dy;
+  const s = Math.min(W * 0.36, 150);
+  const mid = { left: W * 0.34 - s / 2, top: top + (H - top) * 0.42 - s / 2, width: s, height: s };
+  return [big, mid, mini];
+}
+// one copy of the cover flies along the path; [rects] go from open to closed, played backwards when opening
+function flyPath(rects, radii, ms, opening) {
+  const t = cur(), img = t?.big || t?.cover;
+  if (!img || rects.some(r => !r?.width)) return null;
+  const to = rects[opening ? 0 : 2];
+  const el = document.createElement("div");
+  el.className = "cover-fly";
+  el.style.cssText = `left:${to.left}px;top:${to.top}px;width:${to.width}px;height:${to.height}px;background-image:url('${img}')`;
+  document.body.appendChild(el);
+  const frames = rects.map((r, i) => {
+    const k = r.width / to.width;
+    return { transform: `translate(${r.left - to.left}px,${r.top - to.top}px) scale(${k})`, borderRadius: `${radii[i] / k}px`, offset: [0, PL_MID, 1][i], easing: PL_SEG };
+  });
+  const a = el.animate(frames, { duration: ms, easing: "linear", direction: opening ? "reverse" : "normal", fill: "forwards" });
+  a.finished.catch(() => {}).then(() => el.remove());
+  return a;
+}
 function hideCovers(on) { for (const el of [$("#plCover"), $("#miniCover")]) el.style.visibility = on ? "hidden" : ""; }
 function openPlayer() {
   if (playerOpen) return;
@@ -2126,22 +2157,23 @@ function openPlayer() {
   plInStop();
   pl.hidden = false;
   pl.classList.remove("drag");
+  pl.getAnimations().forEach(a => a.cancel());
   pl.style.transition = "none";
   pl.style.transform = "";
-  pl.style.opacity = "0";
-  pl.style.clipPath = capClip();
+  pl.style.opacity = "";
+  pl.style.clipPath = "";
   renderPlayer(); onTime();
   void pl.offsetWidth;
   const to = coverEl.getBoundingClientRect();
-  if (flyCover(from, to, 14, coverR(to), 520)) { hideCovers(true); clearTimeout(openPlayer.t); openPlayer.t = setTimeout(() => hideCovers(false), 520); }
-  // the pill first takes the capsule's place (fades in over it), then opens up; the content grows out of the capsule
-  pl.style.transition = `clip-path .5s ${PL_EASE}, transform .45s ${PL_EASE}, opacity .14s linear`;
-  pl.style.opacity = "1";
-  pl.style.clipPath = "inset(0px 0px 0px 0px round 0px)";
+  if (flyPath(coverPath(to, from), [coverR(to), coverR(to) * 0.8, from.width / 2], PL_MS, true)) { hideCovers(true); clearTimeout(openPlayer.t); openPlayer.t = setTimeout(() => hideCovers(false), PL_MS); }
+  // the capsule swells into a card, the card rises to the whole screen; the content comes in over the last part
+  const [full, mid, cap] = plShapes();
+  pl.animate([{ clipPath: cap, opacity: 0 }, { clipPath: cap, opacity: 1, offset: .08, easing: PL_SEG }, { clipPath: mid, offset: 1 - PL_MID, easing: PL_SEG }, { clipPath: full }],
+    { duration: PL_MS, easing: "linear" });
   pl.classList.add("open");
-  $("#plIn").animate([{ opacity: 0, transform: "translateY(40px)" }, { opacity: 1, transform: "none" }],
-    { duration: 420, delay: 120, easing: PL_EASE, fill: "backwards" });
-  $("#plRings").animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: 700 });
+  $("#plIn").animate([{ opacity: 0, transform: "translateY(60px)" }, { opacity: 1, transform: "none" }],
+    { duration: PL_MS * 0.6, delay: PL_MS * 0.35, easing: PL_EASE, fill: "backwards" });
+  $("#plRings").animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: PL_MS + 200 });
 }
 function closePlayer() {
   if (!playerOpen) return;
@@ -2149,19 +2181,20 @@ function closePlayer() {
   const m = /translateY\((-?[\d.]+)px\)/.exec(pl.style.transform || ""), dy = m ? +m[1] : 0;
   const from = coverEl.getBoundingClientRect(), to = $("#miniCover").getBoundingClientRect();
   clearTimeout(openPlayer.t);
-  if (flyCover(from, to, coverR(from), 14, 420)) hideCovers(true);
+  if (flyPath(coverPath(from, to, dy), [coverR(from), coverR(from) * 0.8, to.width / 2], PL_MS, false)) hideCovers(true);
   pl.classList.remove("open", "drag");
-  // the clip shrinks into the capsule, the content shrinks and flies into it too, and over the last stretch the
-  // whole player melts away so the real capsule shows through — no empty pill, nothing pops in at the end
-  pl.style.transition = `clip-path .42s ${PL_EASE}, opacity .26s linear .06s`;
-  pl.style.clipPath = capClip(dy);
-  pl.style.opacity = "0";
+  // the sketch: the top edge comes down (the cover rides inside), then the lower half folds into the capsule; only
+  // when it is exactly the capsule does it melt into the real one underneath — the capsule itself never hides
+  const [full, mid, cap] = plShapes(dy);
+  pl.style.transition = "none";
+  pl.animate([{ clipPath: full, opacity: 1, easing: PL_SEG }, { clipPath: mid, offset: PL_MID, easing: PL_SEG }, { clipPath: cap, opacity: 1, offset: .88 }, { clipPath: cap, opacity: 0 }],
+    { duration: PL_MS, easing: "linear", fill: "forwards" });
   plInStop();
-  $("#plIn").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: "ease-out", fill: "forwards" });
+  $("#plIn").animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(50px) scale(.96)" }], { duration: PL_MS * 0.22, easing: "ease-in", fill: "forwards" });
   closePlayer.t = setTimeout(() => {
     if (playerOpen) return;
-    pl.hidden = true; pl.style.clipPath = ""; pl.style.transition = ""; pl.style.transform = ""; pl.style.opacity = ""; plInStop(); hideCovers(false); window.HUM_GLASS && nativeTick();
-  }, 440);
+    pl.hidden = true; pl.getAnimations().forEach(a => a.cancel()); pl.style.clipPath = ""; pl.style.transition = ""; pl.style.transform = ""; pl.style.opacity = ""; plInStop(); hideCovers(false); window.HUM_GLASS && nativeTick();
+  }, PL_MS + 20);
 }
 
 // gestures: drag the player down to close it; swipe the cover sideways for next / previous; double-tap it to like

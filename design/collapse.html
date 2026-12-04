@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сворачивание плеера HUM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday product mock-up, calm, about motion
+   IDEA three HUM phones side by side, each collapsing its player into the capsule a different way
+   PICTURE the phones themselves, live: tap to collapse, tap the mini player to open
+   COLOUR HUM night: ground #0b0a10, card violet→pink, glass capsule, accent #8f78ff
+   TYPE Manrope 800 titles + Manrope text
+   LAYOUT laptop: title row with controls, three phones in a row, notes under each; phone: one phone per row */
+:root{color-scheme:dark;--bg:#0b0a10;--ink:#f4f2ee;--mute:#a19caf;--line:rgba(255,255,255,.1);--ac:#8f78ff;--pk:#ff5fa2}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px;max-width:1240px;margin:0 auto 26px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;font-weight:800;text-wrap:balance}
+.lead{margin:0;color:var(--mute);max-width:60ch}
+.ctl{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit}
+.btn{height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font-weight:700;font-size:14px;cursor:pointer}
+.btn:hover{background:rgba(255,255,255,.1)}
+.btn:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.btn[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:34px 24px;max-width:1240px;margin:0 auto}
+.col{display:flex;flex-direction:column;align-items:center;gap:16px}
+.phone{position:relative;width:300px;height:640px;border-radius:44px;overflow:hidden;background:#05040a;box-shadow:0 0 0 7px #1c1a24,0 0 0 8px #2c2936,0 30px 60px -20px rgba(0,0,0,.8);flex:none;user-select:none;-webkit-user-select:none}
+/* the app behind: night sky + «Любимое» */
+.app{position:absolute;inset:0;background:radial-gradient(120% 60% at 20% 0%,#2a1b55 0%,transparent 60%),radial-gradient(80% 50% at 100% 30%,#3a1240 0%,transparent 60%),#07060c}
+.app::before{content:"";position:absolute;inset:0;background-image:radial-gradient(1px 1px at 20% 30%,#fff8,transparent),radial-gradient(1px 1px at 70% 12%,#fff9,transparent),radial-gradient(1.5px 1.5px at 85% 44%,#fff7,transparent),radial-gradient(1px 1px at 40% 60%,#fff6,transparent),radial-gradient(1px 1px at 12% 80%,#fff5,transparent)}
+.sb{position:absolute;top:14px;left:26px;right:22px;display:flex;justify-content:space-between;font-size:13px;font-weight:700;z-index:1}
+.island{position:absolute;top:10px;left:50%;width:90px;height:26px;margin-left:-45px;border-radius:14px;background:#000;z-index:9}
+.ptitle{position:absolute;top:62px;left:18px;font-size:30px;font-weight:800;letter-spacing:-.02em}
+.psub{position:absolute;top:102px;left:18px;font-size:12px;color:var(--mute)}
+.rows{position:absolute;top:132px;left:14px;right:14px}
+.row{display:flex;align-items:center;gap:10px;height:50px}
+.row i{width:38px;height:38px;border-radius:9px;flex:none}
+.row b{display:block;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row span{display:block;font-size:11px;color:var(--mute)}
+.row em{margin-left:auto;font-style:normal;font-size:11px;color:var(--mute)}
+/* the capsule (glass) */
+.cap{position:absolute;left:10px;right:10px;bottom:12px;height:108px;border-radius:28px;padding:8px;z-index:3;background:rgba(36,32,54,.5);-webkit-backdrop-filter:blur(16px) saturate(1.9);backdrop-filter:blur(16px) saturate(1.9);box-shadow:inset 0 1px .5px rgba(255,255,255,.3),inset 0 0 0 .5px rgba(255,255,255,.14),0 14px 30px -14px rgba(0,0,0,.7)}
+.mini{display:flex;align-items:center;gap:10px;height:44px;cursor:pointer}
+.mc{width:40px;height:40px;border-radius:50%;flex:none}
+.mini b{display:block;font-size:13px;font-weight:700}
+.mini span{display:block;font-size:11px;color:var(--mute)}
+.mini .pp{margin-left:auto;width:36px;height:36px;display:grid;place-items:center}
+.tabs{display:flex;margin-top:8px;height:40px;align-items:center;justify-content:space-around;font-size:12px;font-weight:700;color:var(--mute)}
+.tabs .on{color:var(--ink);background:rgba(255,255,255,.12);padding:9px 14px;border-radius:20px}
+/* the player */
+.pl{position:absolute;inset:0;z-index:5}
+.pl[hidden]{display:none}
+.plbg{position:absolute;inset:0;background:#0d0e12}
+.plc{position:absolute;inset:0}
+.down{position:absolute;top:46px;left:14px;width:36px;height:36px;display:grid;place-items:center;border:0;background:none;color:var(--ink);cursor:pointer;border-radius:50%}
+.down:focus-visible{outline:2px solid var(--ac)}
+.ctx{position:absolute;top:54px;left:0;right:0;text-align:center;font-size:10.5px;letter-spacing:.1em;color:var(--mute);font-weight:700}
+.card{position:absolute;left:14px;top:86px;width:272px;height:380px;border-radius:30px;overflow:hidden;background:radial-gradient(90% 70% at 100% 0%,#8f78ff 0%,transparent 60%),radial-gradient(80% 60% at 0% 90%,#ff5fa2 0%,transparent 60%),#3a1f7a}
+.chips{position:absolute;top:16px;left:16px;display:flex;gap:6px}
+.chips span{font-size:9.5px;font-weight:800;letter-spacing:.06em;background:rgba(255,255,255,.2);padding:5px 9px;border-radius:12px}
+.ct{position:absolute;left:18px;bottom:66px;font-size:26px;font-weight:800;letter-spacing:-.03em;line-height:1.05}
+.ca{position:absolute;left:18px;bottom:46px;font-size:12.5px;color:rgba(255,255,255,.85)}
+.seek{position:absolute;left:18px;right:18px;bottom:24px;height:4px;border-radius:2px;background:rgba(255,255,255,.28)}
+.seek::before{content:"";position:absolute;left:0;top:0;bottom:0;width:38%;background:#fff;border-radius:2px}
+.tr{position:absolute;top:490px;left:0;right:0;display:flex;justify-content:center;gap:44px;align-items:center}
+.tools{position:absolute;top:558px;left:50%;margin-left:-118px;width:236px;height:46px;border-radius:23px;background:rgba(255,255,255,.08);box-shadow:inset 0 1px .5px rgba(255,255,255,.25);display:flex;justify-content:space-around;align-items:center}
+.tools i{width:18px;height:18px;border-radius:5px;border:2px solid rgba(255,255,255,.7)}
+/* the cover that flies (always the same element: big in the player, lands on the mini cover) */
+.fly{position:absolute;left:66px;top:132px;width:168px;height:168px;border-radius:50%;z-index:6;transform-origin:0 0;box-shadow:0 18px 40px -12px rgba(0,0,0,.6);pointer-events:none}
+.art{background:conic-gradient(from 210deg,#ff5fa2,#ffcc5c,#5ce1e6,#8f78ff,#ff5fa2)}
+.art2{background:radial-gradient(circle at 30% 30%,#fff 0 8%,transparent 9%),conic-gradient(from 40deg,#151320,#4b2b8a,#151320,#7a2b5a,#151320)}
+.meta{text-align:center;max-width:300px}
+.meta h2{margin:0 0 4px;font-size:20px;font-weight:800;letter-spacing:-.01em}
+.meta p{margin:0;color:var(--mute);font-size:14.5px}
+.tl{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
+.tl span{font-size:12.5px;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--line);white-space:nowrap}
+.pick{border-color:var(--ac);color:#cfc4ff}
+.why{max-width:1240px;margin:34px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.why div{padding:18px 20px;border-radius:20px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.why h3{margin:0 0 6px;font-size:16px;font-weight:800}
+.why p{margin:0;color:var(--mute);font-size:14.5px}
+@media(max-width:600px){.head{align-items:flex-start}}
+</style>
+</head>
+<body>
+<section class="band">
+  <div class="head">
+    <div>
+      <h1>Сворачивание плеера</h1>
+      <p class="lead">Три способа увести плеер в капсулу. Нажми «Свернуть» или стрелку вниз в плеере, а чтобы открыть снова — мини-плеер в капсуле. В замедлении видно каждый кадр.</p>
+    </div>
+    <div class="ctl">
+      <button class="btn" id="all">Свернуть все</button>
+      <button class="btn" id="slow" aria-pressed="false">Замедлить ×4</button>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="why">
+    <div><h3>Почему сейчас мигает</h3><p>Капсулу на айфоне рисует iOS (жидкое стекло). Пока открыт плеер, она спрятана, а после сворачивания появляется с задержкой — обложка прилетает в пустое место.</p></div>
+    <div><h3>Что меняется в любом варианте</h3><p>Капсула не прячется никогда: она всегда лежит под плеером, и плеер сворачивается прямо на неё. Обложка — один и тот же элемент, который садится точно на место маленькой.</p></div>
+    <div><h3>Скорость</h3><p>Сворачивание 0,5–0,56 с с кривой как у iOS (быстрый старт, долгий мягкий финиш). Разворот — то же движение назад.</p></div>
+  </div>
+</section>
+<script>
+{
+const V = [
+  { id: "shrink", name: "A · Сжатие в мини-плеер", note: "Фон плеера стягивается ровно в строку мини-плеера, кнопки гаснут первыми, обложка садится на своё место.", steps: ["кнопки гаснут 0–0,2 с", "фон сжимается 0–0,56 с", "обложка летит 0–0,56 с"], d: 560 },
+  { id: "sheet", name: "B · Шторка вниз", note: "Весь плеер уезжает вниз как карточка, открывая список. Обложка отделяется и по дуге прилетает в мини-плеер.", steps: ["плеер уезжает 0–0,5 с", "обложка по дуге 0–0,5 с"], d: 500 },
+  { id: "morph", name: "C · Перетекание в капсулу", note: "Плеер сам превращается в капсулу: углы скругляются, он сжимается до её размера, и внутри проступают мини-плеер и вкладки.", steps: ["кнопки гаснут 0–0,2 с", "форма перетекает 0–0,56 с", "капсула проступает 0,34–0,56 с"], d: 560 },
+];
+const EASE = "cubic-bezier(.32,.72,0,1)";
+const ROWS = [["Sorry Jack", "Virtuals", "3:30", "#e9e4da"], ["i_fe3l_l1kE_A_GOD", "incasation", "1:56", "#4b2b8a"], ["SUPERFRESH", "ELLA, ХОЛОД", "3:13", "#ff8db8"], ["Rari", "KVPV", "2:39", "#55505e"], ["I Just Threw Out The Love", "Weezer", "2:37", "#c8a35a"], ["credits song", "onda andar", "2:17", "#3aa0e0"], ["Нож в спину", "Инструкция", "2:22", "#8b6b4a"]];
+const svg = (p, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>`;
+const PLAY = svg('<path d="M8 5.5v13l11-6.5z"/>', 18), PAUSE = svg('<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>', 34);
+const PREV = svg('<path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/>', 28), NEXT = svg('<path d="M15.5 5H18v14h-2.5zM4 5v14l10.5-7z"/>', 28);
+const DOWN = svg('<path d="M5 8.5 12 15.5 19 8.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>', 24);
+const phone = v => `<div class="col"><div class="phone" id="ph-${v.id}">
+  <div class="island"></div><div class="sb"><span>1:56</span><span>●●● 82</span></div>
+  <div class="app"><div class="ptitle">Любимое</div><div class="psub">629 треков · на телефоне 281</div>
+    <div class="rows">${ROWS.map(r => `<div class="row"><i style="background:${r[3]}"></i><div><b>${r[0]}</b><span>${r[1]}</span></div><em>${r[2]}</em></div>`).join("")}</div></div>
+  <div class="cap"><div class="mini" data-open><i class="mc art"></i><div><b>i_fe3l_l1kE_A_GOD</b><span>incasation</span></div><span class="pp">${PLAY}</span></div>
+    <div class="tabs"><span>Эфир</span><span class="on">Любимое</span><span>Поиск</span></div></div>
+  <div class="pl"><div class="plbg"></div><div class="plc">
+    <button class="down" data-close aria-label="Свернуть">${DOWN}</button><div class="ctx">ЛЮБИМОЕ</div>
+    <div class="card"><div class="chips"><span>ЯНДЕКС</span><span>ЭЛЕКТРОНИКА</span></div><div class="ct">i_fe3l_l1kE…</div><div class="ca">incasation · С7ЕкЛо_В_М0-И</div><div class="seek"></div></div>
+    <div class="tr">${PREV}${PAUSE}${NEXT}</div><div class="tools">${"<i></i>".repeat(6)}</div></div></div>
+  <div class="fly art"></div>
+</div>
+<div class="meta"><h2>${v.name}</h2><p>${v.note}</p><div class="tl">${v.steps.map(s => `<span>${s}</span>`).join("")}</div></div>
+<button class="btn" data-toggle="${v.id}">Свернуть</button></div>`;
+const grid = document.getElementById("grid");
+grid.innerHTML = V.map(phone).join("");
+
+// geometry inside a 300×640 phone: big cover in the card, mini cover in the capsule
+const BIG = { x: 66, y: 132, s: 168 }, MINI = { x: 18, y: 528, s: 40 };
+const MINI_ROW = "inset(520px 10px 68px 10px round 26px)", CAPSULE = "inset(520px 10px 12px 10px round 28px)", FULL = "inset(0px 0px 0px 0px round 44px)";
+const flyTo = (lift = 0) => {
+  const k = MINI.s / BIG.s, dx = MINI.x - BIG.x, dy = MINI.y - BIG.y;
+  const f = [{ transform: "none", borderRadius: "50%" }];
+  if (lift) f.push({ transform: `translate(${dx * .45}px, ${dy * .45 - lift}px) scale(${(1 + k) / 2})`, offset: .45 });
+  f.push({ transform: `translate(${dx}px, ${dy}px) scale(${k})`, boxShadow: "0 4px 10px -4px rgba(0,0,0,.6)" });
+  return f;
+};
+const state = {}, slow = () => document.getElementById("slow").getAttribute("aria-pressed") === "true" ? 4 : 1;
+
+function run(id, closing) {
+  const v = V.find(x => x.id === id), ph = document.getElementById("ph-" + id);
+  if (state[id]?.busy) return;
+  const pl = ph.querySelector(".pl"), bg = ph.querySelector(".plbg"), c = ph.querySelector(".plc"), fly = ph.querySelector(".fly"), mc = ph.querySelector(".mc"), cap = ph.querySelector(".cap");
+  const D = v.d * slow(), dir = closing ? "normal" : "reverse", o = { duration: D, easing: EASE, direction: dir, fill: "both" };
+  state[id] = { busy: true, open: !closing };
+  pl.hidden = false; fly.style.display = ""; mc.style.opacity = "0";
+  const anims = [];
+  const fadeOut = { duration: D * .36, easing: "ease-out", direction: dir, fill: "both", delay: closing ? 0 : D * .64 };
+  if (id === "shrink") {
+    anims.push(bg.animate([{ clipPath: FULL, opacity: 1 }, { clipPath: MINI_ROW, opacity: 1, offset: .8 }, { clipPath: MINI_ROW, opacity: 0 }], o));
+    anims.push(c.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.94) translateY(30px)" }], fadeOut));
+    anims.push(fly.animate(flyTo(), o));
+  } else if (id === "sheet") {
+    anims.push(pl.animate([{ transform: "none", borderRadius: "44px" }, { transform: "translateY(640px)", borderRadius: "44px" }], { ...o, duration: D * .92 }));
+    anims.push(c.animate([{ opacity: 1 }, { opacity: .2 }], o));
+    anims.push(fly.animate(flyTo(60), o));
+  } else {
+    anims.push(bg.animate([{ clipPath: FULL, background: "#0d0e12", opacity: 1 }, { clipPath: CAPSULE, background: "#1d1a2c", opacity: 1, offset: .7 }, { clipPath: CAPSULE, background: "#241f36", opacity: 0 }], o));
+    anims.push(c.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.9)" }], fadeOut));
+    anims.push(cap.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], o));
+    anims.push(fly.animate(flyTo(), o));
+  }
+  Promise.all(anims.map(a => a.finished)).then(() => {
+    anims.forEach(a => a.cancel());
+    if (closing) { pl.hidden = true; fly.style.display = "none"; mc.style.opacity = ""; }
+    else { mc.style.opacity = "0"; }
+    state[id].busy = false;
+    ph.parentElement.querySelector("[data-toggle]").textContent = closing ? "Развернуть" : "Свернуть";
+  });
+}
+const isOpen = id => state[id]?.open ?? true;
+grid.addEventListener("click", e => {
+  const ph = e.target.closest(".phone"), t = e.target.closest("[data-toggle]");
+  if (t) return run(t.dataset.toggle, isOpen(t.dataset.toggle));
+  if (!ph) return;
+  const id = ph.id.slice(3);
+  if (e.target.closest("[data-close]") && isOpen(id)) run(id, true);
+  else if (e.target.closest("[data-open]") && !isOpen(id)) run(id, false);
+});
+document.getElementById("all").addEventListener("click", e => {
+  const close = V.some(v => isOpen(v.id));
+  V.forEach(v => { if (isOpen(v.id) === close) run(v.id, close); });
+  e.target.textContent = close ? "Развернуть все" : "Свернуть все";
+});
+document.getElementById("slow").addEventListener("click", e => e.target.setAttribute("aria-pressed", String(slow() === 1)));
+// start open, the mini cover hidden under the big one
+V.forEach(v => { state[v.id] = { open: true }; document.querySelector(`#ph-${v.id} .mc`).style.opacity = "0"; });
+}
+</script>
+</body>
+</html>

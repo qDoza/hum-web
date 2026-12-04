@@ -919,9 +919,9 @@ body.paper .nebula-bg, body.nostars .nebula-bg { display: none !important; }
 #likesSave.on { color: #4cd07d; }
 
 /* inside the iPhone app on iOS 26 the shell draws a native Liquid Glass capsule on top: ours stays only for touches */
-html.nglass .capsule { background: transparent !important; box-shadow: none !important; border-color: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-html.nglass .capsule > * { opacity: 0 !important; }
-html.nglass .capsule::before, html.nglass .capsule::after { display: none !important; }
+html.nglass-on .capsule { background: transparent !important; box-shadow: none !important; border-color: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.nglass-on .capsule > * { opacity: 0 !important; }
+html.nglass-on .capsule::before, html.nglass-on .capsule::after { display: none !important; }
 
 /* v40: text mode — the cover and the title sit small in the top-left corner of the card, the lines fill the rest */
 .pl-card.lyr .pl-tags { display: none; }

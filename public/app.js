@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "40";
+const VERSION = "41";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -467,7 +467,6 @@ function applyLike(t, liked) {
   clearTimeout(likesTimer);
   likesTimer = setTimeout(() => { if (likesDirty) renderLikesList(); renderRecent(); }, 450);
   renderPlayer();
-  if (cur()?.key === t.key) nativeLike();
 }
 
 async function streamUrl(t, noOff) {
@@ -2122,6 +2121,7 @@ function openPlayer() {
   if (playerOpen) return;
   const from = $("#miniCover").getBoundingClientRect();
   playerOpen = true;
+  if (window.HUM_GLASS) nativeTick();
   clearTimeout(closePlayer.t);
   plInStop();
   pl.hidden = false;
@@ -2160,7 +2160,7 @@ function closePlayer() {
   $("#plIn").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: "ease-out", fill: "forwards" });
   closePlayer.t = setTimeout(() => {
     if (playerOpen) return;
-    pl.hidden = true; pl.style.clipPath = ""; pl.style.transition = ""; pl.style.transform = ""; pl.style.opacity = ""; plInStop(); hideCovers(false);
+    pl.hidden = true; pl.style.clipPath = ""; pl.style.transition = ""; pl.style.transform = ""; pl.style.opacity = ""; plInStop(); hideCovers(false); window.HUM_GLASS && nativeTick();
   }, 440);
 }
 
@@ -3457,7 +3457,10 @@ function nativeTick() {
   const j = JSON.stringify(s);
   if (j === NATIVE.last) return;
   NATIVE.last = j;
+  const root = document.documentElement;
+  if (!s.show) { clearTimeout(NATIVE.swap); root.classList.remove("nglass-on"); }
   try { window.webkit.messageHandlers.hum.postMessage({ glass: s }); } catch {}
+  if (s.show && !root.classList.contains("nglass-on")) { clearTimeout(NATIVE.swap); NATIVE.swap = setTimeout(() => { if (glassState()?.show) root.classList.add("nglass-on"); }, 200); }
 }
 if (window.HUM_GLASS) {
   document.documentElement.classList.add("nglass");
@@ -3475,6 +3478,6 @@ function nativeLike() {
   const t = cur();
   try { window.webkit.messageHandlers.hum.postMessage({ nowLiked: !!t && isLiked(t), hasTrack: !!t }); } catch {}
 }
-audio.addEventListener("playing", nativeLike);
+
 // local testing only (wrangler dev): lets the dev tools drive the player without an account
 if (location.hostname === "localhost" || location.hostname === "127.0.0.1") window.__hum = { P, setLyrics, openPlayer, closePlayer, renderPlayer, go };

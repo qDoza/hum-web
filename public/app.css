@@ -938,4 +938,8 @@ html.nglass-on .capsule::before, html.nglass-on .capsule::after { display: none 
 /* v43: the player grows out of the capsule as one object — the moving copies live on this layer */
 .pl-morph { position: fixed; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; contain: layout paint; }
 .pl-morph > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.capsule.morphing > :not(.cp-prog) { visibility: hidden; }
+.capsule.morphing > :not(.cp-prog):not(.cp-tabs) { visibility: hidden; }
+.capsule.morphing .cp-tabs { transition: none !important; }
+/* the iOS glass fades in over .18s: the web capsule's content fades out over the same time, no double image */
+html.nglass-fade .capsule > * { animation: capFade .18s linear forwards; }
+@keyframes capFade { to { opacity: 0; } }

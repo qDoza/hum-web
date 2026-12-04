@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "43";
+const VERSION = "44";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -2128,8 +2128,10 @@ const plEase = (() => {
   return x => { if (x <= 0) return 0; if (x >= 1) return 1; let lo = 0, hi = 1, t = x; for (let i = 0; i < 24; i++) { t = (lo + hi) / 2; if (f(x1, x2, t) < x) lo = t; else hi = t; } return f(y1, y2, t); };
 })();
 // when each piece moves, as parts of the whole time; closing has its own order (what led on the way up trails down)
-const WAVE_OPEN = { bg: [0, .74], card: [.05, .8], coverY: [.1, .86], coverS: [.18, .9], text: [.26, 1], ctrl: [.3, 1] };
-const WAVE_CLOSE = { ctrl: [0, .55], text: [0, .72], coverS: [.08, .7], coverY: [.26, 1], card: [.2, .95], bg: [.26, 1] };
+// the card carries the cover, the text and the seek bar (they are laid out inside it all the way), so those
+// three only add a small lag of their own inside the card
+const WAVE_OPEN = { bg: [0, .74], card: [.04, .82], coverY: [.06, .86], coverS: [.1, .9], text: [.08, .9], ctrl: [.16, 1] };
+const WAVE_CLOSE = { ctrl: [0, .6], text: [0, .7], coverS: [.1, .9], coverY: [.14, .94], card: [.18, .96], bg: [.26, 1] };
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp01 = x => Math.min(1, Math.max(0, x));
 const sstep = (a, b, t) => { const x = clamp01((t - a) / (b - a)); return x * x * (3 - 2 * x); };
@@ -2157,9 +2159,25 @@ function snap(src) {
   return el;
 }
 let plMorphing = null;
+// the page under the player keeps its place: whatever scrolls it while the player is up (or right after it
+// closes, without a finger on it) is put back
+const plScroll = (() => {
+  let page = null, y = 0, until = 0, touched = false;
+  for (const ev of ["touchstart", "pointerdown", "wheel"]) addEventListener(ev, e => { if (page?.contains(e.target)) touched = true; }, { passive: true, capture: true });
+  addEventListener("keydown", () => { touched = true; }, { capture: true });
+  addEventListener("scroll", e => {
+    if (e.target !== page || touched) return;
+    if (playerOpen || performance.now() < until) page.scrollTop = y;
+  }, { passive: true, capture: true });
+  return {
+    get state() { return { page: page?.id, y, until, touched }; },
+    save() { page = $("#page-" + S.tab); y = page?.scrollTop || 0; touched = false; until = 0; },
+    closed() { if (!page) return; if (page.scrollTop !== y) page.scrollTop = y; touched = false; until = performance.now() + 4000; },
+  };
+})();
 function morphStop() { const m = plMorphing; if (!m) return; plMorphing = null; cancelAnimationFrame(m.raf); m.end(); }
 // open: true = capsule → player. dy: how far the player was dragged down before closing
-function plMorph(open, dy = 0) {
+function plMorph(open, dy = 0, fromGlass = false) {
   morphStop();
   const capEl = $("#capsule"), plIn = $("#plIn");
   // measure the real places, not a moment of some small animation of their own (a new title sliding in, say)
@@ -2173,14 +2191,16 @@ function plMorph(open, dy = 0) {
     card1: boxOf($("#plCard")), tags1: boxOf($("#plTags")), tools1: boxOf(pl.querySelector(".pl-tools")), top1: boxOf(pl.querySelector(".pl-top")),
     tabs0: boxOf($("#tabs")),
   };
+  const tabsEl = $("#tabs");
   const finish = () => {
-    plIn.style.visibility = ""; capEl.classList.remove("morphing");
+    plIn.style.visibility = ""; capEl.classList.remove("morphing"); tabsEl.style.transform = "";
     pl.style.clipPath = ""; pl.style.opacity = "";
     if (open) {
       // the decorations that have no partner in the capsule settle in softly
       for (const el of [$("#plRings"), pl.querySelector(".pl-under"), lyricsOpen ? $("#lyrics") : null]) el?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
     } else {
       pl.hidden = true; pl.classList.remove("drag"); pl.style.transform = ""; pl.style.transition = "";
+      plScroll.closed();
       window.HUM_GLASS && nativeTick();
     }
   };
@@ -2218,7 +2238,6 @@ function plMorph(open, dy = 0) {
   const prev = R.prev1 && add(snap($("#plPrev")), R.prev1), next = R.next1 && add(snap($("#plNext")), R.next1);
   const tools = R.tools1 && add(snap(pl.querySelector(".pl-tools")), R.tools1);
   const top = R.top1 && add(snap(pl.querySelector(".pl-top")), R.top1);
-  const tabs = R.tabs0 && add(snap($("#tabs")), R.tabs0);
 
   const W = open ? WAVE_OPEN : WAVE_CLOSE;
   // progress of each piece at time f (0..1), 0 = capsule, 1 = player
@@ -2230,24 +2249,28 @@ function plMorph(open, dy = 0) {
     const bg = lerpR(cap, P, pb);
     pl.style.clipPath = `inset(${bg.top - P.top}px ${P.right - bg.left - bg.width}px ${P.bottom - bg.top - bg.height}px ${bg.left - P.left}px round ${mix(CR, 40, pb)}px)`;
     pl.style.opacity = sstep(0, .35, pb);
-    if (top) { const y = R.top1.top + (bg.top - P.top) - 60 * (1 - pb); at(top, R.top1.left, y); top.style.clipPath = `inset(${Math.max(0, bg.top - y)}px 0px 0px 0px)`; }
-    if (tabs) at(tabs, R.tabs0.left, R.tabs0.top + (H + 20 - R.tabs0.top) * pb);
+    if (top) { const y = bg.top + (R.top1.top - P.top) * pb; at(top, R.top1.left, y); top.style.opacity = sstep(.6, 1, pb); }
+    // the real tabs leave down out of the capsule (they are the capsule's own, no copy)
+    tabsEl.style.transform = `translateY(${(H + 20 - (R.tabs0?.top ?? H)) * pb}px)`;
     // the card grows out of the capsule and takes its colour on the way
     const cd = lerpR(cap, R.card1, pc);
     Object.assign(card.style, { transform: `translate(${cd.left}px,${cd.top}px)`, width: cd.width + "px", height: cd.height + "px", borderRadius: mix(CR, cardR, pc) + "px", opacity: sstep(0, .75, pc) });
     if (tags) at(tags, cd.left + (R.tags1.left - R.card1.left) * pc, cd.top + (R.tags1.top - R.card1.top) * pc, Math.max(.01, pc));
     // the cover: rises with one timing, grows with another, so it clears the text on the way
     if (R.cv0 && R.cv1) {
-      const s = mix(R.cv0.width, R.cv1.width, ps), x = mix(R.cv0.left, R.cv1.left, ps), y = mix(R.cv0.top, R.cv1.top, py);
+      const s = mix(R.cv0.width, R.cv1.width, ps);
+      const x = cd.left + mix(R.cv0.left - cap.left, R.cv1.left - R.card1.left, ps), y = cd.top + mix(R.cv0.top - cap.top, R.cv1.top - R.card1.top, py);
       Object.assign(cv.style, { transform: `translate(${x}px,${y}px)`, width: s + "px", height: s + "px", borderRadius: mix(coverR(R.cv0) / R.cv0.width, coverR(R.cv1) / R.cv1.width, ps) * s + "px" });
     }
     // the line of text, one object all the way
-    if (tt && R.t0) { const k = mix(kt, 1, pt); at(tt, mix(R.t0.left, R.t1.left, pt), mix(R.t0.top, R.t1.top, pt), k); tt.style.width = mix(R.t0.width / kt, R.t1.width, pt) + "px"; }
-    if (ta && R.a0) { const k = mix(ka, 1, pt); at(ta, mix(R.a0.left, R.a1.left, pt), mix(R.a0.top, R.a1.top, pt), k); ta.style.width = mix(R.a0.width / ka, R.a1.width, pt) + "px"; }
+    // (x from the card's left edge, y from its bottom edge: the text sits low in the card both in the capsule and in the player)
+    const inX = (a, b) => cd.left + mix(a - cap.left, b - R.card1.left, pt), inY = (a, b) => cd.top + cd.height - mix(cap.bottom - a, R.card1.bottom - b, pt);
+    if (tt && R.t0) { const k = mix(kt, 1, pt); at(tt, inX(R.t0.left, R.t1.left), inY(R.t0.top, R.t1.top), k); tt.style.width = mix(R.t0.width / kt, R.t1.width, pt) + "px"; }
+    if (ta && R.a0) { const k = mix(ka, 1, pt); at(ta, inX(R.a0.left, R.a1.left), inY(R.a0.top, R.a1.top), k); ta.style.width = mix(R.a0.width / ka, R.a1.width, pt) + "px"; }
     // the seek bar grows out from under the line of text and rides with it, so the two never cross
     if (R.a0 && R.bar1) {
       const y1 = R.bar1.top + R.bar1.height / 2 - 2, y0 = R.a0.bottom + 6;
-      const b = { left: mix(R.a0.left, R.bar1.left, pt), top: mix(y0, y1, pt), width: R.bar1.width * pt, height: mix(2, 4, pt) };
+      const b = { left: inX(R.a0.left, R.bar1.left), top: inY(y0, y1), width: R.bar1.width * pt, height: mix(2, 4, pt) };
       Object.assign(bar.style, { transform: `translate(${b.left}px,${b.top}px)`, width: b.width + "px", height: b.height + "px", borderRadius: b.height / 2 + "px" });
       if (times) { at(times, R.times1.left, b.top + (R.times1.top - y1)); times.style.opacity = sstep(.55, 1, pt); }
     } else bar.style.display = "none";
@@ -2271,9 +2294,13 @@ function plMorph(open, dy = 0) {
   const m = { raf: 0, end: () => { lay.remove(); finish(); } };
   plMorphing = m;
   draw(0);
-  const t0 = performance.now(), dur = PL_MS;
+  if (fromGlass) lay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "linear" });
+  // the clock starts at the first frame that is actually drawn (the setup above can take a frame or two)
+  let t0 = 0;
+  const dur = PL_MS;
   const tick = now => {
     if (plMorphing !== m) return;
+    if (!t0) t0 = now;
     const f = Math.min(1, (now - t0) / dur);
     draw(f);
     if (f < 1) m.raf = requestAnimationFrame(tick);
@@ -2286,6 +2313,8 @@ function openPlayer() {
   if (playerOpen) return;
   playerOpen = true;
   morphStop();
+  const fromGlass = document.documentElement.classList.contains("nglass-on");
+  plScroll.save();
   if (window.HUM_GLASS) nativeTick();
   clearTimeout(closePlayer.t);
   plInStop();
@@ -2299,7 +2328,7 @@ function openPlayer() {
   renderPlayer(); onTime();
   pl.classList.add("open");
   void pl.offsetWidth;
-  plMorph(true);
+  plMorph(true, 0, fromGlass);
 }
 function closePlayer() {
   if (!playerOpen) return;
@@ -3607,7 +3636,8 @@ function nativeTick() {
   if (j === NATIVE.last) return;
   NATIVE.last = j;
   const root = document.documentElement;
-  if (!s.show) { clearTimeout(NATIVE.swap); root.classList.remove("nglass-on"); }
+  if (!s.show) { clearTimeout(NATIVE.swap); root.classList.remove("nglass-on", "nglass-fade"); }
+  else root.classList.add("nglass-fade");
   try { window.webkit.messageHandlers.hum.postMessage({ glass: s }); } catch {}
   if (s.show && !root.classList.contains("nglass-on")) { clearTimeout(NATIVE.swap); NATIVE.swap = setTimeout(() => { if (glassState()?.show) root.classList.add("nglass-on"); }, 200); }
 }
@@ -3629,4 +3659,4 @@ function nativeLike() {
 }
 
 // local testing only (wrangler dev): lets the dev tools drive the player without an account
-if (location.hostname === "localhost" || location.hostname === "127.0.0.1") window.__hum = { P, setLyrics, openPlayer, closePlayer, renderPlayer, go, get morphing() { return plMorphing; }, get open() { return playerOpen; } };
+if (location.hostname === "localhost" || location.hostname === "127.0.0.1") window.__hum = { P, setLyrics, openPlayer, closePlayer, renderPlayer, go, get morphing() { return plMorphing; }, get open() { return playerOpen; }, WAVE_OPEN, WAVE_CLOSE, plScroll, get tab() { return S.tab; } };

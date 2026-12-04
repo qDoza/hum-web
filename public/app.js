@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "45";
+const VERSION = "46";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -143,6 +143,9 @@ if (tokens.ya || tokens.sc) saveTokens();
 navigator.storage?.persist?.().catch(() => {});
 
 const isAndroid = /Android/i.test(navigator.userAgent);
+// v46: inside Telegram (a Mini App): insets, colours and the back button come from Telegram
+const TG = (() => { const w = window.Telegram?.WebApp; return w && w.platform && w.platform !== "unknown" ? w : null; })();
+if (TG) document.documentElement.classList.add("tg");
 const isStandalone = () => navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 
 // iPhone home-screen apps can get a viewport one status bar shorter than the screen that still starts at
@@ -163,6 +166,13 @@ function fixViewport() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   vp.gap = ios && isStandalone() ? Math.max(0, vp.H - innerHeight) : 0;
   for (const k of ["--app-h", "--gap", "--safe-t", "--safe-b"]) root.style.removeProperty(k);
+  if (TG) {
+    // Telegram's own bar (Close, ⋯) sits over the page in full screen: its height is the "content" inset
+    vp.gap = 0;
+    const s = TG.safeAreaInset, c = TG.contentSafeAreaInset || {};
+    if (s) { root.style.setProperty("--safe-t", (s.top || 0) + (c.top || 0) + "px"); root.style.setProperty("--safe-b", (s.bottom || 0) + (c.bottom || 0) + "px"); }
+    return;
+  }
   // v29: a SOLID status bar. With the see-through one iOS puts the home-screen app's window at the very top but
   // a status bar too short, so the bottom was a dead strip and everything sat high. With a solid bar the window
   // starts under the clock and reaches the screen's bottom edge: nothing to pad at the top, only the home indicator.
@@ -224,7 +234,7 @@ async function takePairCodeOnce() {
     const key = await crypto.subtle.importKey("raw", b64url(m[2]), "AES-GCM", false, ["decrypt"]);
     await decryptTokens(await fetchBlob(m[1]), key);
     setTimeout(() => toast("Аккаунты перенесены с компьютера"), 400);
-    if (!isStandalone()) makeHandoff().then(c => { handoffCode = c; openAccounts(); }).catch(() => {});
+    if (!isStandalone() && !TG) makeHandoff().then(c => { handoffCode = c; openAccounts(); }).catch(() => {});
   } catch (e) { setTimeout(() => toast("Не удалось перенести: " + e.message), 400); }
 }
 
@@ -3043,7 +3053,7 @@ function takeScKey() {
   tokens.sc = v; saveTokens(); scHelp = false;
   setTimeout(() => toast("SoundCloud подключён"), 400);
   // Safari and the home-screen app keep separate storage: offer the transfer code like the desktop QR does
-  if (!isStandalone() && !isAndroid) makeHandoff().then(c => { handoffCode = c; openAccounts(); }).catch(() => {});
+  if (!isStandalone() && !isAndroid && !TG) makeHandoff().then(c => { handoffCode = c; openAccounts(); }).catch(() => {});
   return true;
 }
 function copyText(t, done) {
@@ -3085,7 +3095,7 @@ function openAccounts() {
      <p class="note">Чтобы HUM открывался как приложение: Safari → «Поделиться» → «На экран „Домой“».</p>
      <p class="note">Токены хранятся только на этом телефоне и уходят лишь в ваш собственный сервер HUM, который передаёт запросы сервисам.</p>
      <div class="acc toggle"><div><div class="t">Живой визуализатор</div><div class="s">Узор двигается по настоящему звуку трека Яндекса. Трек скачивается и разбирается ещё раз — вдвое больше трафика, телефон греется сильнее. Без него узор идёт по ритму.</div></div><button class="switch ${S.viz === true ? "on" : ""}" data-act="viz" aria-label="Живой визуализатор"></button></div>
-     <p class="note" style="opacity:.6">HUM web · версия ${VERSION}${isStandalone() ? " · приложение" : " · Safari"} · экран ${vp.H}/${vp.ih}, отступы ${Math.round(vp.st)}/${Math.round(vp.sb)}${vp.gap ? ", поправка " + vp.gap : ""}</p>`;
+     <p class="note" style="opacity:.6">HUM web · версия ${VERSION}${TG ? " · Telegram " + TG.platform : isStandalone() ? " · приложение" : " · Safari"} · экран ${vp.H}/${vp.ih}, отступы ${Math.round(vp.st)}/${Math.round(vp.sb)}${vp.gap ? ", поправка " + vp.gap : ""}</p>`;
   openSheet($("#accounts"));
 }
 $("#profileBtn").addEventListener("click", openAccounts);
@@ -3606,6 +3616,7 @@ function drawSilk(x, cx, cy, cr, t, d, r, g, b) {
 // The shell sets window.HUM_APP; the page tells it which colour the clock should be and what to paint behind.
 if (window.HUM_APP) document.documentElement.classList.add("app");
 function nativeBar(darkClock, bg) {
+  if (TG && bg.startsWith("#")) try { TG.setHeaderColor(bg); TG.setBackgroundColor(bg); TG.setBottomBarColor?.(bg); } catch {}
   if (!window.HUM_APP) return;
   try { window.webkit.messageHandlers.hum.postMessage({ statusBar: darkClock ? "dark" : "light", bg: bg.startsWith("#") ? bg : "#05040a" }); } catch {}
 }
@@ -3650,6 +3661,23 @@ if (window.HUM_GLASS) {
   document.documentElement.classList.add("nglass");
   setInterval(nativeTick, 100);
   for (const ev of ["play", "pause", "playing"]) audio.addEventListener(ev, () => setTimeout(nativeTick, 0));
+}
+
+// ================================================================== v46: Telegram Mini App
+if (TG) {
+  TG.ready(); TG.expand();
+  try { if (TG.isVersionAtLeast("7.7")) TG.disableVerticalSwipes(); } catch {}   // a swipe down is ours (the player), not "close the app"
+  if (/^(ios|android)$/.test(TG.platform) && TG.isVersionAtLeast("8.0")) try { TG.requestFullscreen(); } catch {}
+  for (const ev of ["safeAreaChanged", "contentSafeAreaChanged", "fullscreenChanged", "viewportChanged"]) TG.onEvent(ev, () => requestAnimationFrame(fixViewport));
+  fixViewport();
+  // Telegram's ← closes what is on top: a sheet, the lyrics, an artist, the player
+  const topLayer = () => openSheetEl ? closeSheet : lyricsOpen ? () => setLyrics(false) : $("#artist").classList.contains("open") ? closeArtist : playerOpen ? closePlayer : null;
+  TG.BackButton.onClick(() => topLayer()?.());
+  setInterval(() => { const on = !!topLayer(); if (on !== TG.BackButton.isVisible) on ? TG.BackButton.show() : TG.BackButton.hide(); }, 200);
+  // links out open in the browser, not inside the mini app
+  document.addEventListener("click", e => { const a = e.target.closest('a[target="_blank"]'); if (a?.href) { e.preventDefault(); TG.openLink(a.href); } }, true);
+  const bg = document.documentElement.style.getPropertyValue("--under") || getComputedStyle(document.body).backgroundColor;
+  if (bg.startsWith("#")) nativeBar(false, bg);
 }
 
 // the heart on the lock screen / Control Center (shell 1.2): the shell asks, the page answers what is liked now

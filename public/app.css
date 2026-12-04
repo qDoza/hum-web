@@ -953,3 +953,5 @@ body.paper.noglass .capsule { background: rgba(250,248,244,.66) !important; box-
 html.nglass body:not(.noglass) .cp-top .mini-text .t { font-size: 15px; line-height: 20px; }
 html.nglass body:not(.noglass) .cp-top .mini-text .s { font-size: 12.5px; line-height: 17px; }
 html.nglass body:not(.noglass) .cp-top .cover.sm { border-radius: 11px; }
+/* v46: in Telegram its own bar sits on top (Close, ⋯); the dark band for the iOS clock is not needed */
+html.tg .statusband { display: none; }

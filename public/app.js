@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "47";
+const VERSION = "48";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -25,8 +25,12 @@ const saveS = () => store.set("settings", S);
 
 // ================================================================== look («Оформление»)
 
-const LOOK_DEFAULT = { accent: "mono", bg: "black", contrast: "normal", font: "system", shape: "soft", cover: "round", spin: true, plbg: "glass", vizStyle: "silk", vizAmt: 1, motion: "full", theme: "paper", glass: true, stars: true };
+const LOOK_DEFAULT = { accent: "mono", bg: "black", contrast: "normal", font: "system", shape: "soft", cover: "round", spin: true, plbg: "glass", vizStyle: "silk", vizAmt: 1, motion: "full", theme: "paper", glass: true, stars: true, skin: "hum" };
 S.look = Object.assign({}, LOOK_DEFAULT, S.look || {});
+// v48: the player theme («Тема плеера»): hum (ours), term (terminal), cover (colours of the cover), retro (an old desktop player)
+const skin = () => S.look.skin || "hum";
+const paperNow = () => skin() === "retro" || (skin() === "hum" && S.look.theme === "paper");
+const squareNow = () => S.look.cover === "square" || skin() !== "hum";
 // v24 (HUM 2.7 look): once, move everyone to the «Шёлк» visualizer and the «Бумага» theme like the Android app
 if (!S.look.v24) { S.look.vizStyle = "silk"; S.look.theme = "paper"; S.look.glass = true; S.look.v24 = true; }
 
@@ -80,11 +84,13 @@ const lum = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 // the colour the visualizer and the UI accent use right now
 function accentNow() {
   const L = S.look;
+  if (skin() === "term") return [61, 255, 138];
+  if (skin() === "retro") return [36, 56, 107];
   try {
     if (L.accent === "platform") return hexRgb(PLATFORM_C[cur()?.src || S.source] || PLATFORM_C.ya);
     if (L.accent === "mood") { const s = (cur() && STATIONS.find(st => stPlaying(st))) || deckList()[DECK.i] || STATIONS[0]; return hexRgb(s.a); }
   } catch {}
-  return L.theme === "paper" ? [23, 20, 31] : [242, 242, 242];
+  return paperNow() ? [23, 20, 31] : [242, 242, 242];
 }
 const accentRgb = () => S.look.accent === "mono" ? null : accentNow();
 // repaints only the accent (cheap): the track or the top card changed
@@ -101,25 +107,27 @@ function applyLook() {
   const L = S.look, root = document.documentElement;
   root.dataset.bg = L.bg; root.dataset.contrast = L.contrast; root.dataset.font = L.font; root.dataset.shape = L.shape;
   root.dataset.plbg = L.plbg; root.dataset.motion = L.motion;
-  document.body.classList.toggle("paper", L.theme === "paper");
+  const sk = skin(); root.dataset.skin = sk;
+  const paper = paperNow(), under = { term: "#020604", retro: "#a9adb5" }[sk] || (paper ? "#ECE8E1" : "#05040a");
+  document.body.classList.toggle("paper", paper);
   // the page under the app shows through the home-indicator strip on iPhone: paint it in the theme too
-  root.style.background = document.body.style.background = L.theme === "paper" ? "#ECE8E1" : "#05040a"; frame.under = null;
-  document.body.classList.toggle("noglass", L.glass === false);
+  root.style.background = document.body.style.background = under; frame.under = null;
+  document.body.classList.toggle("noglass", L.glass === false || sk === "term" || sk === "retro");
   if (window.HUM_GLASS) setTimeout(nativeTick, 0);
-  document.body.classList.toggle("nostars", L.stars === false);
+  document.body.classList.toggle("nostars", L.stars === false || sk !== "hum");
   const coverRgb = (typeof viz !== "undefined" ? viz.target : [200, 200, 200]).map(Math.round);
   // «По вайбу»: the light, pastel side of the nebula now on screen (deep space → lavender, aurora → mint…)
   const VIBE = { space: [196, 178, 255], aurora: [134, 236, 208], nova: [255, 176, 138], ice: [159, 208, 255] };
   paintAccent.k = null; paintAccent();
-  root.style.setProperty("--cover-r", L.cover === "square" ? "18px" : "50%");
-  if (L.bg === "cover") {
+  root.style.setProperty("--cover-r", { term: "2px", retro: "6px", cover: "12px" }[sk] || (L.cover === "square" ? "18px" : "50%"));
+  if (L.bg === "cover" || sk === "cover") {
     const m = (k, add) => `rgb(${coverRgb.map(v => Math.round(v * k + add)).join(",")})`;
     root.style.setProperty("--bg", m(0.055, 0)); root.style.setProperty("--panel", m(0.1, 8)); root.style.setProperty("--chip", m(0.13, 14));
     root.style.setProperty("--mode", m(0.19, 20)); root.style.setProperty("--line", m(0.15, 14));
   } else for (const k of ["--bg", "--panel", "--chip", "--mode", "--line"]) root.style.removeProperty(k);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = getComputedStyle(root).getPropertyValue("--bg").trim() || "#000";
-  if (meta && L.theme === "paper") meta.content = "#ECE8E1";
+  if (meta && (paper || sk === "term")) meta.content = under;
 }
 
 const b64url = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
@@ -2126,7 +2134,7 @@ function flyCover(from, to, fromR, toR, ms) {
   a.finished.catch(() => {}).then(() => el.remove());
   return a;
 }
-const coverR = r => S.look.cover === "square" ? 18 : r.width / 2;
+const coverR = r => squareNow() ? ({ term: 2, retro: 6, cover: 12 }[skin()] ?? 18) : r.width / 2;
 // v43 «Волна»: the capsule and the player are one object. Every piece of the player is a piece of the capsule that
 // moved: the capsule's pill grows into the player and into the card, the small cover into the big one, the capsule's
 // line of text into the title, ▶ into the big button (back / forward slide out from under it), the thin line into the
@@ -2741,7 +2749,7 @@ function drawPlayer(t, dt) {
   // drawn on the coloured card: a pale tint of the colour reads better than the colour itself
   const [r, g, b] = (accentRgb() && S.look.accent !== "mono" ? accentRgb() : viz.color).map(v => Math.round(255 - (255 - v) * 0.4));
   const lo = viz.low, mi = viz.mid, hi = viz.high, hit = viz.hit;
-  const cr = (coverBox().w || 200) / 2 * d * (1 + lo * 0.11 + hit * 0.06) * (S.look.cover === "square" ? 1.13 : 1);
+  const cr = (coverBox().w || 200) / 2 * d * (1 + lo * 0.11 + hit * 0.06) * (squareNow() ? 1.13 : 1);
   const room = Math.min(w / 2, h / 2) - cr;
   if (style === "silk") { drawSilk(x, cx, cy, (coverBox().w || 200) / 2 * d, t, d, r, g, b); return; }
   if (style === "minimal") {
@@ -2815,7 +2823,7 @@ function frame(ms) {
   if (document.hidden) return;
   // iOS leaves the home-indicator strip to the page under the app: keep it the colour of what is on screen
   const paperOn = document.body.classList.contains("paper");
-  const under = playerOpen ? (paperOn ? "#ECE8E1" : "#0D0E12") : paperOn ? "#ECE8E1" : "#05040a";
+  const under = { term: "#020604", retro: "#a9adb5" }[skin()] || (playerOpen ? (paperOn ? "#ECE8E1" : skin() === "cover" ? "#000000" : "#0D0E12") : paperOn ? "#ECE8E1" : "#05040a");
   if (under !== frame.under) { frame.under = under; const r = document.documentElement; r.style.background = document.body.style.background = under; r.style.setProperty("--under", under); nativeBar(paperOn, under); }
   // nothing animated on screen: skip the frame entirely; idle home ring: 30 fps is plenty
 
@@ -2836,7 +2844,7 @@ function frame(ms) {
   if (playerOpen) {
     drawPlayer(t, dt);
     const cv = coverEl;
-    spin = S.look.spin && S.look.cover !== "square" ? (spin + dt * 9 * viz.level) % 360 : spin * 0.9;
+    spin = S.look.spin && !squareNow() ? (spin + dt * 9 * viz.level) % 360 : spin * 0.9;
     put(cv, "scale", lyricsOpen ? "1" : (1 + viz.low * 0.11 + viz.hit * 0.06).toFixed(3));
     put(cv, "rotate", (spin + Math.sin(t * 1.7) * viz.mid * 2).toFixed(1) + "deg");
     if (lyricsOpen) put(cv, "translate", "");
@@ -3175,13 +3183,20 @@ function renderLook() {
     mood: "conic-gradient(#8F78FF,#5BD6FF,#45E0B0,#FFE45C,#FFB347,#FF5F8F,#8F78FF)" };
   const sw = ACCENTS.map(([v, name]) => `<button class="accp ${L.accent === v ? "on" : ""}" data-look="accent" data-v="${v}"><span class="sw" style="background:${SWP[v]}"></span>${name}</button>`).join("");
   const bgs = BGS.map(([v, name, hex]) => [v, name, { style: `background:${hex || "linear-gradient(135deg,#3a1d14,#0d1322 55%,#0e1812)"};box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)` }]);
+  const sk = skin();
+  const SKINS = [["hum", "Эфир", "Наш HUM: карта колоды, свечение обложки, жидкое стекло."], ["term", "Терминал", "Чёрный экран, зелёный моноширинный шрифт и строки развёртки."],
+    ["cover", "Обложка", "Фон из размытых цветов обложки, белый текст, крупная квадратная обложка."], ["retro", "Старый плеер", "Металлический корпус, ЖК-экран и выпуклые кнопки."]];
   $("#lookBody").innerHTML = `
-    <div class="ap-sec"><div class="cap">Внешний вид</div>
-      <div class="seg2"><button data-dk="theme" data-v="paper" class="${L.theme === "paper" ? "on" : ""}">Бумага</button><button data-dk="theme" data-v="night" class="${L.theme !== "paper" ? "on" : ""}">Ночь</button></div>
-      <div class="ap-row"><div><div class="t">Жидкое стекло</div><div class="s">Размытие и блики на доке и шторках. Выключите, если телефон тормозит</div></div><button class="switch ${L.glass !== false ? "on" : ""}" data-look="glass" aria-label="Жидкое стекло"></button></div>
-      <div class="ap-row"><div><div class="t">Звёздное небо</div><div class="s">Живая туманность со звёздами за главной в теме «Ночь»${L.theme === "paper" ? " (на «Бумаге» её нет)" : ""}</div></div><button class="switch ${L.stars !== false ? "on" : ""}" data-look="stars" aria-label="Звёздное небо"></button></div>
+    <div class="ap-sec"><div class="cap">Тема</div>
+      <div class="skins">${SKINS.map(([v, name]) => `<button class="skn ${sk === v ? "on" : ""}" data-look="skin" data-v="${v}"><span class="skp skp-${v}"><i></i><b></b><em></em><u></u></span>${name}</button>`).join("")}</div>
+      <div class="s" style="margin-top:8px;color:var(--muted);font-size:12.5px">${SKINS.find(s => s[0] === sk)[2]}</div>
     </div>
-    <div class="ap-sec"><div class="cap">Акцент</div><div class="accs">${sw}</div>
+    <div class="ap-sec"><div class="cap">Внешний вид</div>
+      ${sk === "hum" ? `<div class="seg2"><button data-dk="theme" data-v="paper" class="${L.theme === "paper" ? "on" : ""}">Бумага</button><button data-dk="theme" data-v="night" class="${L.theme !== "paper" ? "on" : ""}">Ночь</button></div>` : ""}
+      ${sk === "hum" || sk === "cover" ? `<div class="ap-row"><div><div class="t">Жидкое стекло</div><div class="s">Размытие и блики на доке и шторках. Выключите, если телефон тормозит</div></div><button class="switch ${L.glass !== false ? "on" : ""}" data-look="glass" aria-label="Жидкое стекло"></button></div>` : ""}
+      ${sk === "hum" ? `<div class="ap-row"><div><div class="t">Звёздное небо</div><div class="s">Живая туманность со звёздами за главной в теме «Ночь»${L.theme === "paper" ? " (на «Бумаге» её нет)" : ""}</div></div><button class="switch ${L.stars !== false ? "on" : ""}" data-look="stars" aria-label="Звёздное небо"></button></div>` : ""}
+    </div>
+    <div class="ap-sec" ${sk === "term" || sk === "retro" ? "hidden" : ""}><div class="cap">Акцент</div><div class="accs">${sw}</div>
       <div class="s" style="margin-top:8px;color:var(--muted);font-size:12.5px">${{ mono: "Чёрный на бумаге, белый ночью.", platform: "Цвет сервиса, который сейчас играет: Яндекс, SoundCloud или ВК.", mood: "Цвет эфира: карты на главной или того, что играет." }[L.accent] || ""}</div></div>
     <div id="lookDeck">${deckHtml()}</div>
     <div class="ap-sec"><div class="cap">Память</div>
@@ -3225,6 +3240,7 @@ $("#lookBody").addEventListener("click", e => {
   else if (k === "spin") S.look.spin = !S.look.spin;
   else if (k === "motion") S.look.motion = S.look.motion === "reduced" ? "full" : "reduced";
   else if (k === "vizAmt") S.look.vizAmt = +v;
+  else if (k === "skin") { if (S.look.skin === v) return; S.look.skin = v; if (isStandalone() && !window.HUM_APP) toast("Полоса с часами сменит цвет, когда HUM перезапустится"); }
   else S.look[k] = v;
   saveS(); applyLook(); renderLook(); placeBlob();
 });
@@ -3632,7 +3648,7 @@ function glassState() {
   const r = cap.getBoundingClientRect();
   // the glass is drawn only while the capsule is what you actually see there
   const hit = r.width > 0 && document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height - 4, 30));
-  const show = S.look.glass !== false && !!hit && cap.contains(hit) && !playerOpen && !plMorphing && !document.hidden;
+  const show = S.look.glass !== false && skin() !== "term" && skin() !== "retro" && !!hit && cap.contains(hit) && !playerOpen && !plMorphing && !document.hidden;
   const t = cur(), miniOn = !$("#mini").hidden && !!t;
   const tabs = [...document.querySelectorAll("#tabs .tab")];
   return {

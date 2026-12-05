@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<script>/* the status bar matches the theme: light on «Бумага», black on «Ночь» (iOS reads it when HUM starts) */try{var s=JSON.parse(localStorage.getItem("hum.settings")||"{}");if(!s.look||s.look.theme!=="night"){document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content="default";document.querySelector('meta[name="theme-color"]').content="#ECE8E1";}}catch(e){}</script>
+<script>/* the status bar matches the theme: light on «Бумага», black on «Ночь» (iOS reads it when HUM starts) */try{var s=JSON.parse(localStorage.getItem("hum.settings")||"{}");var k=s.look&&s.look.skin||"hum";if(k==="retro"||(k==="hum"&&(!s.look||s.look.theme!=="night"))){document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content="default";document.querySelector('meta[name="theme-color"]').content="#ECE8E1";}}catch(e){}</script>
 <meta name="apple-mobile-web-app-title" content="HUM">
 <title>HUM</title>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -25,7 +25,7 @@
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/splash/1125x2436.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/750x1334.png">
 <script>/* v46: opened as a Telegram Mini App: load Telegram's script (only there, so the home-screen app never waits on it offline) */if(/tgWebApp/.test(location.hash)||sessionStorage.getItem("__telegram__initParams"))document.write('<script src="https://telegram.org/js/telegram-web-app.js?59"><\/script>');</script>
-<link rel="stylesheet" href="/app.css?v=47">
+<link rel="stylesheet" href="/app.css?v=48">
 <style>#splash{position:fixed;inset:0;z-index:100;background:#000;display:grid;place-items:center}#splash svg{width:84px;height:84px;color:#f2f2f2;animation:sp 1.6s ease-in-out infinite}@keyframes sp{50%{transform:scale(.92);opacity:.7}}</style>
 </head>
 <body>
@@ -190,6 +190,6 @@
 
 <div id="toast" class="toast"></div>
 <audio id="audio" preload="auto" playsinline></audio>
-<script type="module" src="/app.js?v=47"></script>
+<script type="module" src="/app.js?v=48"></script>
 </body>
 </html>

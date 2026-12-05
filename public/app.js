@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "54";
+const VERSION = "55";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -3106,6 +3106,9 @@ function copyText(t, done) {
 // re-draws the profile sheet only while it is open
 function refreshAccounts() { if (openSheetEl === $("#accounts")) openAccounts(); }
 
+// v55: the separate «HUM Хром» app takes the accounts by the same one-time code
+const CHROME_URL = "https://hum-chrome.qdoza.workers.dev";
+let chromeCode = null;
 function openAccounts() {
   const row = (src, name, title) => {
     const a = acc[src];
@@ -3131,6 +3134,9 @@ function openAccounts() {
   const st = listenStats();
   const stats = `<div class="stats"><div><b>${st.today}</b><small>сегодня</small></div><div><b>${lib.liked.length}</b><small>в «Любимом»</small></div><div><b>${[acc.ya, acc.sc, acc.vk].filter(Boolean).length}</b><small>сервиса</small></div></div>`;
   $("#accountsBody").innerHTML = profileHtml() + code + row("ya", "OAuth-токен Яндекса", "Яндекс") + row("sc", "oauth_token SoundCloud", "SoundCloud") + vkRow +
+    ((tokens.ya || tokens.sc) ? `<div class="acc"><div class="t">Перенести в HUM Хром</div><div class="s">Отдельное приложение в дизайне «Хром». Код переносит туда вход в Яндекс и SoundCloud — заново входить не нужно.</div>
+      ${chromeCode ? `<div class="bigcode">${chromeCode.slice(0, 5)} ${chromeCode.slice(5)}</div><div class="row2"><a class="btn" href="${CHROME_URL}/#c=${chromeCode}" target="_blank" rel="noopener">Открыть HUM Хром</a><button class="btn sec" data-act="chromecopy">Скопировать код</button></div><div class="s">Код действует 30 минут и срабатывает один раз. В HUM Хром: Настройки → «Код из HUM».</div>`
+        : `<button class="btn" data-act="tochrome">Получить код</button>`}</div>` : "") +
     `<div class="acc"><div class="t">Войти по коду</div><div class="s">Код из 10 символов появляется после сканирования QR в Safari.</div>
       <div class="codebox"><input class="field" id="accCode" placeholder="КОД" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" data-act="code">Войти</button></div></div>
      <p class="note">Проще всего перенести аккаунты с компьютера: в HUM на ПК откройте «Аккаунты» → «Подключить iPhone» и наведите камеру на QR-код.</p>
@@ -3190,6 +3196,8 @@ $("#accountsBody").addEventListener("click", e => {
   const src = b.dataset.v;
   if (b.dataset.act === "logout") { delete tokens[src]; acc[src] = null; saveTokens(); store.set("acc", { ya: acc.ya, sc: acc.sc, vk: acc.vk }); lib.liked = lib.liked.filter(t => t.src !== src); lib.keys = new Set(lib.liked.map(t => t.key)); openAccounts(); renderAll(); }
   if (b.dataset.act === "code") submitCode($("#accCode"));
+  if (b.dataset.act === "tochrome") makeHandoff().then(c => { chromeCode = c; openAccounts(); }).catch(e => toast("Код не создался: " + e.message));
+  if (b.dataset.act === "chromecopy") copyText(chromeCode, "Код скопирован");
   if (b.dataset.act === "login") { if (src === "ya") yaLogin(); else scLogin(); }
   if (b.dataset.act === "yacopy") copyText(yaDev.code, "Код скопирован");
   if (b.dataset.act === "scmark") copyText(SC_BOOKMARK, "Закладка скопирована");

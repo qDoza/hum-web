@@ -1158,7 +1158,7 @@ html[data-skin="term"] .pl-card .pl-titles .t::after { content: "_"; animation: 
 .tn-top { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; letter-spacing: .06em; }
 .tn-dial { position: relative; height: 40px; margin-top: 14px; touch-action: none; cursor: ew-resize; }
 .tn-ticks { position: absolute; left: 0; right: 0; top: 12px; height: 16px; background: repeating-linear-gradient(90deg, #3dff8a 0 2px, transparent 2px 9px) 0 100%/100% 6px no-repeat, repeating-linear-gradient(90deg, #3dff8a 0 2px, transparent 2px 45px) 0 0/100% 16px no-repeat; opacity: .8; }
-.tn-needle { position: absolute; top: 2px; width: 3px; height: 36px; margin-left: -1.5px; background: #e6fff0; box-shadow: 0 0 10px #3dff8a; transition: left .32s steps(6, end); }
+.tn-needle { position: absolute; top: 2px; width: 3px; height: 36px; margin-left: -1.5px; background: #e6fff0; box-shadow: 0 0 10px #3dff8a; transition: left .36s steps(14, end); }
 .tn-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; }
 .tn-k { width: 46px; height: 46px; flex: none; text-align: center !important; box-shadow: inset 0 0 0 1px var(--line); color: #3dff8a; font-weight: 800; font-size: 18px; }
 .tn-k:active { background: #3dff8a !important; color: #020604; }
@@ -1167,14 +1167,14 @@ html[data-skin="term"] .pl-card .pl-titles .t::after { content: "_"; animation: 
 .tn-sub { margin-top: 4px; font-size: 11.5px; color: var(--muted); }
 .tn-eq { display: flex; align-items: flex-end; gap: 3px; height: 54px; margin-top: 16px; }
 .tn-eq i { flex: 1; height: 12%; background: repeating-linear-gradient(0deg, #3dff8a 0 5px, transparent 5px 7px); opacity: .35; }
-.tn-eq.on i { opacity: 1; animation: tnEq 1.2s steps(4) infinite; }
+.tn-eq.on i { opacity: 1; animation: tnEq 1.2s steps(10) infinite; }
 @keyframes tnEq { 0%, 100% { height: 30%; } 25% { height: 80%; } 50% { height: 50%; } 75% { height: 95%; } }
 .tn-go { display: block; width: 100%; height: 50px; margin-top: 16px; text-align: center !important; background: #3dff8a; color: #020604; font-weight: 800; letter-spacing: .1em; }
 .tn-go:active { background: #d8ffe6; }
 .tn-desc { margin: 14px 18px 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .tuner .dk-hint { margin: auto 18px 0; color: var(--dim); font-size: 11.5px; }
 /* the terminal does not glide: pages, sheets and the toast arrive in a few hard steps */
-html[data-skin="term"] .page, html[data-skin="term"] .page.active { transition-timing-function: steps(5, end) !important; }
-html[data-skin="term"] .bsheet { animation-timing-function: steps(8, end) !important; }
-html[data-skin="term"] .tab-blob { transition-timing-function: steps(4, end) !important; }
+html[data-skin="term"] .page, html[data-skin="term"] .page.active { transition-timing-function: steps(12, end) !important; }
+html[data-skin="term"] .bsheet { animation-timing-function: steps(18, end) !important; }
+html[data-skin="term"] .tab-blob { transition-timing-function: steps(10, end) !important; }
 html[data-skin="term"] .player.stagger .pl-deck, html[data-skin="term"] .player.stagger .controls, html[data-skin="term"] .player.stagger .pl-tools { animation: none !important; }

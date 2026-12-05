@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "48";
+const VERSION = "49";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -128,6 +128,7 @@ function applyLook() {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = getComputedStyle(root).getPropertyValue("--bg").trim() || "#000";
   if (meta && (paper || sk === "term")) meta.content = under;
+  window.__termSync?.();
 }
 
 const b64url = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
@@ -2020,7 +2021,7 @@ function renderPlayer() {
 
 let lastPosState = 0;
 function onTime() {
-  const d = audio.duration && isFinite(audio.duration) ? audio.duration * 1000 : cur()?.dur || 0;
+  const d = audio.duration > 1 && isFinite(audio.duration) ? audio.duration * 1000 : cur()?.dur || 0;
   const pos = audio.currentTime * 1000;
   const f = d ? Math.min(1, pos / d) : 0;
   $("#miniBar").style.transform = `scaleX(${f.toFixed(4)})`;
@@ -2041,12 +2042,12 @@ let seeking = false;
 const seek = $("#seek");
 seek.addEventListener("input", () => {
   seeking = true;
-  const d = audio.duration && isFinite(audio.duration) ? audio.duration * 1000 : cur()?.dur || 0;
+  const d = audio.duration > 1 && isFinite(audio.duration) ? audio.duration * 1000 : cur()?.dur || 0;
   seek.style.setProperty("--p", seek.value / 10 + "%");
   $("#tPos").textContent = fmt(d * seek.value / 1000);
 });
 seek.addEventListener("change", () => {
-  const d = audio.duration && isFinite(audio.duration) ? audio.duration : (cur()?.dur || 0) / 1000;
+  const d = audio.duration > 1 && isFinite(audio.duration) ? audio.duration : (cur()?.dur || 0) / 1000;
   if (d) audio.currentTime = d * seek.value / 1000;
   seeking = false;
 });
@@ -3709,3 +3710,264 @@ function nativeLike() {
 
 // local testing only (wrangler dev): lets the dev tools drive the player without an account
 if (location.hostname === "localhost" || location.hostname === "127.0.0.1") window.__hum = { P, setLyrics, openPlayer, closePlayer, renderPlayer, go, get morphing() { return plMorphing; }, get open() { return playerOpen; }, WAVE_OPEN, WAVE_CLOSE, plScroll, get tab() { return S.tab; } };
+
+// ================================================================== v49: «Терминал» — the whole app is a terminal session
+// With the terminal theme HUM is not reskinned: the home, the dock and the player are replaced by a shell with a prompt.
+// Every action is a command (search, likes, wave, next…); numbered lines in the output can also be tapped.
+const TM = { el: null, out: null, inp: null, np: null, list: [], listCtx: "search", listTitle: "", hist: store.get("thist", []), hi: -1, key: null, on: false, timer: 0, greeted: false, lyr: [] };
+const tmSt = (s, w) => { s = String(s ?? ""); return s.length > w ? s.slice(0, w - 1) + "…" : s; };
+function tmPrint(html, cls = "") {
+  const d = document.createElement("div"); d.className = "tm-l " + cls; d.innerHTML = html; TM.out.appendChild(d);
+  while (TM.out.childElementCount > 500) TM.out.firstElementChild.remove();
+  TM.out.scrollTop = TM.out.scrollHeight;
+  return d;
+}
+const tmSay = (text, cls) => tmPrint(esc(text), cls);
+const tmErr = text => tmSay(text, "err");
+const tmCmd = (cmd, label) => `<button class="tm-a" data-cmd="${esc(cmd)}">${esc(label ?? cmd)}</button>`;
+function tmTrackLine(t, n) {
+  const mark = cur()?.key === t.key ? "&gt;" : " ";
+  return `<button class="tm-t" data-n="${n}"><span class="tm-n">${mark}${String(n).padStart(3, " ")}</span> ${esc(t.title)} <span class="tm-d">— ${esc(t.artist)}</span>${t.dur ? ` <span class="tm-d">[${fmt(t.dur)}]</span>` : ""}${isLiked(t) ? ` <span class="tm-k">*</span>` : ""}</button>`;
+}
+function tmShowList(list, ctx, title, max = 60) {
+  TM.list = list; TM.listCtx = ctx; TM.listTitle = title;
+  if (!list.length) return tmSay("(пусто)", "dim");
+  const html = list.slice(0, max).map((t, i) => tmTrackLine(t, i + 1)).join("");
+  tmPrint(html, "list");
+  if (list.length > max) tmSay(`… и ещё ${list.length - max}. Уточни запрос или набери play N`, "dim");
+  tmSay(`введи номер или нажми на строку, чтобы включить`, "dim");
+}
+const TM_HELP = [
+  ["help", "этот список"],
+  ["wave [эфир]", "включить «Мой эфир» или эфир по имени (wave calm)"],
+  ["stations", "список эфиров"],
+  ["search <запрос>", "найти трек: search lana del rey"],
+  ["likes [слово]", "твоё «Любимое», можно с фильтром"],
+  ["<номер>", "включить трек из последнего списка"],
+  ["play / pause", "играть или пауза (просто play — переключить)"],
+  ["next / prev", "следующий / предыдущий трек"],
+  ["like / dislike", "поставить или снять лайк / «не нравится»"],
+  ["np", "что играет сейчас"],
+  ["queue", "очередь дальше"],
+  ["lyrics", "текст песни"],
+  ["seek <1:30 | +15 | -15>", "перемотка"],
+  ["shuffle / repeat", "перемешать очередь / повтор трека"],
+  ["src [ya|sc|vk]", "откуда искать: Яндекс, SoundCloud, ВК"],
+  ["login", "подключить Яндекс, SoundCloud или ВК"],
+  ["theme <hum|term|cover|retro>", "сменить тему HUM"],
+  ["settings", "остальные настройки"],
+  ["clear", "очистить экран"],
+];
+function tmHelp() {
+  tmSay("Команды (слэш можно не писать):", "hd");
+  tmPrint(TM_HELP.map(([c, d]) => `<div class="tm-row">${c.startsWith("<") ? `<span class="tm-k">${esc(c)}</span>` : tmCmd(c.split(" ")[0], c)}<span class="tm-d">${esc(d)}</span></div>`).join(""), "list");
+}
+function tmBanner() {
+  tmPrint(`<pre class="tm-logo"> _                     
+| |__  _   _ _ __ ___  
+| '_ \\| | | | '_ \` _ \\ 
+| | | | |_| | | | | | |
+|_| |_|\\__,_|_| |_| |_|</pre>`);
+  tmSay(`HUM ${VERSION} · терминал · ${new Date().toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}`, "dim");
+  const srcs = ["ya", "sc", "vk"].filter(has).map(s => SRC_NAME[s]);
+  if (srcs.length) tmSay(`подключено: ${srcs.join(", ")}`, "ok");
+  else tmPrint(`не подключено ни одного сервиса. Набери ${tmCmd("login")}`, "warn");
+  tmPrint(`набери ${tmCmd("help")}, чтобы увидеть команды, или ${tmCmd("wave")}, чтобы просто включить музыку`, "dim");
+}
+async function tmSearch(q) {
+  const src = has(S.source) ? S.source : ["ya", "sc", "vk"].find(has);
+  if (!src) return tmPrint(`сначала подключи сервис: ${tmCmd("login")}`, "err");
+  if (q.length < 2) return tmErr("search: напиши, что искать. Пример: search кино группа крови");
+  const wait = tmSay(`ищу «${q}» в ${SRC_NAME[src]}…`, "dim");
+  try {
+    let list;
+    if (src === "vk") list = ((await vk("audio.search", { q, count: 60, auto_complete: 1 }))?.items || []).map(vkTrack).filter(Boolean);
+    else if (src === "ya") list = ((await ya(`search?text=${encodeURIComponent(q)}&type=track&page=0&nocorrect=false`))?.tracks?.results || []).map(yaTrack).filter(Boolean);
+    else list = ((await sc(`search/tracks?q=${encodeURIComponent(q)}&limit=40`)).collection || []).map(scTrack).filter(Boolean);
+    wait.textContent = `${SRC_NAME[src]}: ${list.length} ${plural(list.length)} по запросу «${q}»`;
+    saveQuery(q);
+    tmShowList(list, "search", "Поиск");
+  } catch (e) { wait.remove(); tmErr("search: не получилось — " + e.message); }
+}
+function tmLikes(q) {
+  if (!["ya", "sc", "vk"].some(has)) return tmPrint(`лайков нет: не подключён ни один сервис. ${tmCmd("login")}`, "err");
+  if (lib.loading && !lib.liked.length) return tmSay("лайки ещё загружаются, попробуй через пару секунд", "dim");
+  const w = q.toLowerCase();
+  const list = w ? lib.liked.filter(t => (t.title + " " + t.artist).toLowerCase().includes(w)) : lib.liked;
+  tmSay(`любимое${w ? ` по «${q}»` : ""}: ${list.length} ${plural(list.length)}`, "hd");
+  tmShowList(list, "likes", "Любимое");
+}
+function tmPlayN(n) {
+  const t = TM.list[n - 1];
+  if (!t) return tmErr(`play: в последнем списке нет номера ${n}`);
+  unlock(); playList(TM.list, n - 1, TM.listCtx, TM.listTitle);
+}
+function tmStations() {
+  tmSay("эфиры:", "hd");
+  tmPrint(STATIONS.map(s => `<div class="tm-row">${tmCmd("wave " + s.id, s.id.padEnd(8, " "))}<span>${esc(s.t)}</span> <span class="tm-d">— ${esc(s.d)}</span></div>`).join(""), "list");
+}
+function tmNow() {
+  const t = cur();
+  if (!t) return tmSay("ничего не играет. Набери wave", "dim");
+  tmPrint(`<div>${esc(t.title)}</div><div class="tm-d">артист: ${esc(t.artist)}${t.album ? `<br>альбом: ${esc(t.album)}` : ""}${t.year ? ` (${t.year})` : ""}<br>источник: ${esc(SRC_NAME[t.src] || t.src)} · ${esc(P.title || "")}<br>лайк: ${isLiked(t) ? "да" : "нет"}</div>`);
+}
+function tmQueue() {
+  const rest = P.queue.slice(P.i + 1, P.i + 16);
+  if (!rest.length) return tmSay(isWave() ? "очередь эфира подгрузится сама" : "дальше ничего нет", "dim");
+  tmSay(`дальше в «${P.title || "очереди"}»:`, "hd");
+  tmPrint(rest.map((t, k) => `<button class="tm-t" data-q="${P.i + 1 + k}"><span class="tm-n">${String(k + 1).padStart(4, " ")}</span> ${esc(t.title)} <span class="tm-d">— ${esc(t.artist)}</span></button>`).join(""), "list");
+}
+async function tmLyrics() {
+  const t = cur();
+  if (!t) return tmErr("lyrics: ничего не играет");
+  if (t.src !== "ya") return tmErr("lyrics: тексты есть только у треков из Яндекса");
+  if (!t.hasLyrics) return tmErr("lyrics: для этого трека текста нет");
+  const wait = tmSay("загружаю текст…", "dim");
+  try {
+    const r = await withTimeout(api(`/api/ya-lyrics?id=${encodeURIComponent(t.id)}&synced=1`), 12000, "timeout");
+    const lines = (r?.text || "").replace(/\r/g, "").split("\n").map(l => l.replace(/\[[^\]]*\]/g, "").trim());
+    if (!lines.join("")) { wait.textContent = "текста нет"; return; }
+    wait.textContent = `--- ${t.title} — ${t.artist} ---`;
+    tmPrint(lines.map(l => `<div>${esc(l) || "&nbsp;"}</div>`).join(""), "lyr");
+  } catch { wait.textContent = "текст не загрузился"; }
+}
+function tmSeek(a) {
+  if (!cur() || !audio.duration) return tmErr("seek: ничего не играет");
+  let s;
+  const m = a.match(/^([+-])?(\d+)(?::(\d{1,2}))?$/);
+  if (!m) return tmErr("seek: пример — seek 1:30, seek +15, seek -10");
+  const v = m[3] != null ? +m[2] * 60 + +m[3] : +m[2];
+  s = m[1] === "+" ? audio.currentTime + v : m[1] === "-" ? audio.currentTime - v : v;
+  audio.currentTime = Math.max(0, Math.min(audio.duration - 1, s));
+  tmSay(`→ ${fmt(audio.currentTime * 1000)}`, "dim");
+}
+const TM_ALIAS = { "?": "help", h: "help", "помощь": "help", s: "search", find: "search", "поиск": "search", "найти": "search", l: "likes", "лайки": "likes", "любимое": "likes",
+  w: "wave", "эфир": "wave", radio: "wave", ls: "stations", "эфиры": "stations", p: "play", "играть": "play", "пауза": "pause", stop: "pause", n: "next", ">>": "next", "дальше": "next", "след": "next",
+  b: "prev", back: "prev", "<<": "prev", "назад": "prev", "лайк": "like", fav: "like", "дизлайк": "dislike", skip: "dislike", now: "np", "что": "np", q: "queue", "очередь": "queue",
+  text: "lyrics", "текст": "lyrics", "тема": "theme", cfg: "settings", "настройки": "settings", cls: "clear", "очистить": "clear", "войти": "login", source: "src" };
+async function tmRun(line) {
+  line = line.trim();
+  if (!line) return;
+  tmPrint(`<span class="tm-ps">hum:~$</span> ${esc(line)}`, "cmd");
+  if (TM.hist[0] !== line) { TM.hist.unshift(line); TM.hist.length = Math.min(TM.hist.length, 60); store.set("thist", TM.hist); }
+  TM.hi = -1;
+  if (/^\d+$/.test(line)) return tmPlayN(+line);
+  let [c, ...rest] = line.replace(/^\//, "").split(/\s+/);
+  c = c.toLowerCase(); c = TM_ALIAS[c] || c;
+  const a = rest.join(" ").trim();
+  unlock();
+  switch (c) {
+    case "help": return tmHelp();
+    case "clear": TM.out.innerHTML = ""; return;
+    case "search": return tmSearch(a);
+    case "likes": return tmLikes(a);
+    case "stations": return tmStations();
+    case "wave": {
+      if (!a) {
+        const src = has(S.source) ? S.source : ["ya", "sc", "vk"].find(has);
+        if (!src && navigator.onLine) return tmPrint(`сначала подключи сервис: ${tmCmd("login")}`, "err");
+        tmSay(`запускаю «Мой эфир» (${SRC_NAME[src] || "сохранённое"})…`, "dim"); return playMyWave(src);
+      }
+      const w = a.toLowerCase(), s = STATIONS.find(x => x.id === w) || STATIONS.find(x => x.t.toLowerCase().startsWith(w));
+      if (!s) return tmPrint(`wave: нет эфира «${esc(a)}». Список: ${tmCmd("stations")}`, "err");
+      if (!has("ya")) return tmPrint(`wave: эфиры по настроению есть только в Яндексе. ${tmCmd("login")}`, "err");
+      tmSay(`запускаю «${s.t}»…`, "dim"); return playStation(s);
+    }
+    case "play":
+      if (/^\d+$/.test(a)) return tmPlayN(+a);
+      if (a) return tmSearch(a).then(() => TM.list.length && tmPlayN(1));
+      if (!cur()) tmSay("ничего не было — включаю «Мой эфир»", "dim");
+      return toggle();
+    case "pause": if (playing()) audio.pause(); else tmSay("уже на паузе. play — продолжить", "dim"); return;
+    case "next": if (!cur()) return tmErr("next: ничего не играет"); return next();
+    case "prev": if (!cur()) return tmErr("prev: ничего не играет"); return prev();
+    case "like": { const t = cur(); if (!t) return tmErr("like: ничего не играет"); const was = isLiked(t); await toggleLike(t); tmSay(was ? `лайк снят: ${t.title}` : `* в любимом: ${t.title}`, was ? "dim" : "ok"); return; }
+    case "dislike": if (!cur()) return tmErr("dislike: ничего не играет"); tmSay(`больше не покажу: ${cur().title}`, "dim"); return dislike();
+    case "np": return tmNow();
+    case "queue": return tmQueue();
+    case "lyrics": return tmLyrics();
+    case "seek": return tmSeek(a);
+    case "shuffle": if (!P.queue.length) return tmErr("shuffle: очередь пустая"); shuffleRest(); return tmSay("очередь перемешана", "ok");
+    case "repeat": P.repeat = !P.repeat; audio.loop = P.repeat; renderPlayer(); return tmSay(P.repeat ? "повтор трека: вкл" : "повтор трека: выкл", "ok");
+    case "src": {
+      if (!a) return tmPrint(`источник поиска: ${esc(SRC_NAME[S.source])}. Сменить: ${["ya", "sc", "vk"].map(s => tmCmd("src " + s)).join(" ")}`);
+      const s = { ya: "ya", yandex: "ya", "яндекс": "ya", sc: "sc", soundcloud: "sc", vk: "vk", "вк": "vk" }[a.toLowerCase()];
+      if (!s) return tmErr("src: ya, sc или vk");
+      if (!has(s)) return tmPrint(`${esc(SRC_NAME[s])} не подключён. ${tmCmd("login")}`, "err");
+      S.source = s; saveS(); return tmSay(`источник поиска: ${SRC_NAME[s]}`, "ok");
+    }
+    case "login": tmSay("открываю профиль…", "dim"); return openAccounts();
+    case "settings": renderLook(); return openSheet($("#look"));
+    case "theme": {
+      const v = { hum: "hum", "эфир": "hum", term: "term", terminal: "term", cover: "cover", "обложка": "cover", retro: "retro", old: "retro" }[a.toLowerCase()];
+      if (!v) return tmPrint(`theme: ${["hum", "term", "cover", "retro"].map(x => tmCmd("theme " + x, x)).join(" ")}`, "err");
+      S.look.skin = v; saveS(); applyLook(); if (v !== "term") toast("Тема: " + { hum: "Эфир", cover: "Обложка", retro: "Старый плеер" }[v]); return;
+    }
+    case "history": return tmPrint(TM.hist.slice(0, 20).map(h => `<div>${tmCmd(h)}</div>`).join(""), "list");
+    case "whoami": return tmSay(["ya", "sc", "vk"].filter(has).map(s => SRC_NAME[s]).join(", ") || "гость");
+    case "sudo": return tmSay("hum не нужно sudo, он и так играет громко", "dim");
+    case "exit": case "logout": return tmPrint(`терминал не закрывается. Другая тема: ${tmCmd("theme hum")}`, "dim");
+    default: return tmPrint(`${esc(c)}: команда не найдена. Набери ${tmCmd("help")}`, "err");
+  }
+}
+// the status block above the prompt: what plays, a text progress bar, the time
+function tmTick() {
+  if (!TM.on) return;
+  const t = cur();
+  if (t && t.key !== TM.key) { TM.key = t.key; tmSay(`♪ ${t.title} — ${t.artist}`, "now"); }
+  const cols = Math.max(12, Math.floor((TM.np.clientWidth || 300) / 8.4) - 16);
+  let html;
+  if (!t) html = `<div class="tm-d">[ стоп ] ничего не играет · wave — включить эфир</div>`;
+  else {
+    const d = audio.duration > 1 && isFinite(audio.duration) ? audio.duration : (t.dur || 0) / 1000, p = d ? Math.min(1, audio.currentTime / d) : 0, f = Math.round(p * cols);
+    const state = P.busy ? "загрузка" : playing() ? "играет" : "пауза";
+    html = `<div class="tm-np-t">${playing() ? "&gt;" : "||"} ${esc(tmSt(t.title, 60))} <span class="tm-d">— ${esc(tmSt(t.artist, 40))}</span>${isLiked(t) ? ' <span class="tm-k">*</span>' : ""}</div>
+      <div><span class="tm-bar-p">[${"#".repeat(f)}${"-".repeat(cols - f)}]</span> ${fmt(audio.currentTime * 1000)}/${fmt(d * 1000)}</div>
+      <div class="tm-d">${state} · ${esc(P.title || "")} · ${esc(SRC_NAME[t.src] || "")}${P.repeat ? " · повтор" : ""}</div>`;
+  }
+  if (html !== TM.npHtml) { TM.npHtml = html; TM.np.innerHTML = html; }
+  const c = $("#tmClock"); if (c) c.textContent = new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+}
+function termBuild() {
+  const el = document.createElement("section");
+  el.id = "term"; el.hidden = true; el.setAttribute("aria-label", "HUM: терминал");
+  el.innerHTML = `<div class="tm-top"><span>hum@iphone: ~/music</span><span id="tmClock"></span></div>
+    <div class="tm-out" id="tmOut" role="log" aria-live="polite"></div>
+    <div class="tm-np" id="tmNp"></div>
+    <div class="tm-keys">${[["prev", "[&lt;&lt;]"], ["play", "[play/pause]"], ["next", "[&gt;&gt;]"], ["like", "[like]"], ["likes", "[likes]"], ["lyrics", "[lyrics]"]].map(([c, l]) => `<button data-cmd="${c}">${l}</button>`).join("")}</div>
+    <form class="tm-in" id="tmForm"><label for="tmInp" class="tm-ps">hum:~$</label><input id="tmInp" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="help"></form>`;
+  document.body.appendChild(el);
+  TM.el = el; TM.out = $("#tmOut"); TM.inp = $("#tmInp"); TM.np = $("#tmNp");
+  $("#tmForm").addEventListener("submit", e => { e.preventDefault(); const v = TM.inp.value; TM.inp.value = ""; tmRun(v); });
+  TM.inp.addEventListener("keydown", e => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      TM.hi = Math.max(-1, Math.min(TM.hist.length - 1, TM.hi + (e.key === "ArrowUp" ? 1 : -1)));
+      TM.inp.value = TM.hi < 0 ? "" : TM.hist[TM.hi];
+    }
+  });
+  el.addEventListener("click", e => {
+    const b = e.target.closest("[data-cmd],[data-n],[data-q]");
+    if (b?.dataset.cmd) { const c = b.dataset.cmd; if (["search", "seek", "theme"].includes(c)) { TM.inp.value = c + " "; TM.inp.focus(); return; } tmRun(c); return; }
+    if (b?.dataset.n) { tmPrint(`<span class="tm-ps">hum:~$</span> ${b.dataset.n}`, "cmd"); unlock(); tmPlayN(+b.dataset.n); return; }
+    if (b?.dataset.q) { unlock(); go(+b.dataset.q); return; }
+    if (!getSelection().toString() && e.target.closest(".tm-out, .tm-np")) TM.inp.focus({ preventScroll: true });
+  });
+}
+function termSync() {
+  const on = skin() === "term";
+  if (on && !TM.el) termBuild();
+  if (!TM.el) return;
+  TM.on = on; TM.el.hidden = !on;
+  document.body.classList.toggle("term-on", on);
+  clearInterval(TM.timer);
+  if (on) {
+    if (playerOpen) closePlayer();
+    if (openSheetEl === $("#look")) closeSheet();
+    if (!TM.greeted) { TM.greeted = true; tmBanner(); }
+    TM.key = cur()?.key || null;
+    TM.timer = setInterval(tmTick, 500); tmTick();
+  }
+}
+window.__termSync = termSync;
+termSync();

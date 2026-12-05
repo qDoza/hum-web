@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "50";
+const VERSION = "51";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -128,7 +128,6 @@ function applyLook() {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = getComputedStyle(root).getPropertyValue("--bg").trim() || "#000";
   if (meta && (paper || sk === "term")) meta.content = under;
-  window.__termSync?.();
 }
 
 const b64url = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
@@ -1203,7 +1202,7 @@ function restart(el, cls) {
 function setIcon(btn, name) {
   if (!btn || btn._icon === name) return;
   const first = btn._icon === undefined;
-  btn._icon = name;
+  btn._icon = name; btn.dataset.icon = name;
   btn.innerHTML = `<svg><use href="#i-${name}"/></svg>`;
   if (!first) restart(btn, "morph");
 }
@@ -2745,6 +2744,7 @@ function drawPlayer(t, dt) {
   const d = fitCanvas(c), x = c.getContext("2d"), w = c.width, h = c.height, cx = w / 2, cy = h / 2;
   x.clearRect(0, 0, w, h);
   if (lyricsOpen) return;
+  if (skin() === "term" || skin() === "retro") { updateBars(t); drawPixelEq(x, c, d); return; }
   const style = S.look.vizStyle;
   if (style === "off") return;
   // drawn on the coloured card: a pale tint of the colour reads better than the colour itself
@@ -2809,6 +2809,32 @@ function drawPlayer(t, dt) {
     x.strokeStyle = `rgba(255,255,255,${(0.35 - k * 0.15 + hit * 0.3).toFixed(3)})`;
     x.lineWidth = d * (1.2 - k * 0.4);
     ring(x, cx, cy, r0 + maxLen * (0.55 + k * 0.25) + lo * 10 * d, t * (1 + mi * 1.5), k + 3, d * (2 + mi * 9 + hi * 5) * (1 + k));
+  }
+}
+
+// v51: an 8-bit equalizer for «Терминал» and «Старый плеер»: square blocks under the cover, unlit cells faintly visible,
+// a peak block that falls back slowly. Terminal is all green; the old player goes green → yellow → red like a hi-fi
+const PEQ = { peaks: new Float32Array(64) };
+function drawPixelEq(x, c, d) {
+  const cr = c.getBoundingClientRect(), vr = coverEl.getBoundingClientRect();
+  if (!cr.height || !vr.height) return;
+  const cell = Math.round(9 * d), gap = Math.max(1, Math.round(2 * d)), s = cell - gap;
+  const top = (vr.bottom - cr.top + 16) * d, bot = c.height - 4 * d;
+  const rows = Math.min(14, Math.floor((bot - top) / cell));
+  if (rows < 3) return;
+  const cols = Math.min(64, Math.floor((c.width - 28 * d) / cell)), x0 = Math.round((c.width - cols * cell) / 2), y0 = Math.round(bot);
+  const term = skin() === "term";
+  const off = term ? "rgba(61,255,138,.08)" : "rgba(125,255,106,.09)";
+  const tone = r => term ? (r >= rows - 2 ? "#e6fff0" : r >= rows * 0.6 ? "#9dffc4" : "#3dff8a") : (r >= rows - 2 ? "#ff5a3c" : r >= rows * 0.6 ? "#ffd84a" : "#7dff6a");
+  for (let i = 0; i < cols; i++) {
+    const a = Math.floor(i / cols * BARS * 0.8), b = Math.max(a + 1, Math.floor((i + 1) / cols * BARS * 0.8));
+    let v = 0; for (let k = a; k < b; k++) v = Math.max(v, barVals[k]);
+    const lv = Math.min(rows, Math.round(Math.min(1, v * 1.35) * rows));
+    PEQ.peaks[i] = Math.max(lv, PEQ.peaks[i] - 0.12);
+    const px = x0 + i * cell;
+    for (let r = 0; r < rows; r++) { x.fillStyle = r < lv ? tone(r) : off; x.fillRect(px, y0 - (r + 1) * cell, s, s); }
+    const pk = Math.ceil(PEQ.peaks[i]);
+    if (pk > lv && pk <= rows) { x.fillStyle = tone(pk - 1); x.fillRect(px, y0 - pk * cell, s, s); }
   }
 }
 
@@ -3709,220 +3735,4 @@ function nativeLike() {
 }
 
 // local testing only (wrangler dev): lets the dev tools drive the player without an account
-if (location.hostname === "localhost" || location.hostname === "127.0.0.1") window.__hum = { P, setLyrics, openPlayer, closePlayer, renderPlayer, go, get morphing() { return plMorphing; }, get open() { return playerOpen; }, WAVE_OPEN, WAVE_CLOSE, plScroll, get tab() { return S.tab; } };
-
-// ================================================================== v50: «Терминал» — a simple text-mode app (like a TUI on Linux)
-// With the terminal theme the home, the dock and the player are replaced by one screen of text:
-// a numbered menu, the track that plays, a row of keys and a prompt. Type a number (or tap a line); 0 goes back;
-// any other text is a search. A few commands still work for those who like typing (next, pause, like…).
-const TM = { el: null, body: null, inp: null, np: null, msg: null, on: false, timer: 0, stack: [], scr: null, hist: store.get("thist", []), hi: -1, key: null };
-const tmCut = (s, w) => { s = String(s ?? ""); return s.length > w ? s.slice(0, w - 1) + "…" : s; };
-const anySrc = () => has(S.source) ? S.source : ["ya", "sc", "vk"].find(has);
-function tmSay(text, cls = "") { TM.msg.className = "tm-msg " + cls; TM.msg.textContent = text || ""; }
-// a screen: { title, note, items: [{ t, s, act }], back }
-function tmShow(scr, push = true) {
-  if (push && TM.scr) TM.stack.push(TM.scr);
-  TM.scr = scr; tmDraw();
-}
-function tmBack() { if (TM.stack.length) { TM.scr = TM.stack.pop(); tmDraw(); } else tmHome(false); }
-function tmDraw() {
-  const s = TM.scr; if (!s) return;
-  const rows = (s.items || []).map((it, k) => `<button class="tm-it" data-i="${k}"><span class="tm-n">${String(k + 1).padStart(2, " ")})</span> <span class="tm-tt">${esc(it.t)}</span>${it.s ? ` <span class="tm-d">${esc(it.s)}</span>` : ""}</button>`).join("");
-  const back = TM.stack.length ? `<button class="tm-it" data-i="back"><span class="tm-n"> 0)</span> <span class="tm-d">назад</span></button>` : "";
-  TM.body.innerHTML = `<div class="tm-h">${esc(s.title)}</div>${s.note ? `<div class="tm-note">${s.note}</div>` : ""}${rows}${back}`;
-  TM.body.scrollTop = 0;
-  TM.inp.placeholder = s.ask || (s.items?.length ? "номер пункта или поиск" : "введи текст");
-}
-function tmPick(k) {
-  if (k === "back") return tmBack();
-  const it = TM.scr?.items?.[k];
-  if (!it) return tmSay(`нет пункта ${k + 1}`, "err");
-  unlock(); it.act();
-}
-// track lists: the screen shows 40 at a time, the last item opens the next page
-function tmTracks(title, list, ctx, from = 0) {
-  const page = list.slice(from, from + 40);
-  const items = page.map((t, k) => ({ t: (cur()?.key === t.key ? "> " : "") + tmCut(t.title, 48), s: "— " + tmCut(t.artist, 30) + (isLiked(t) ? " *" : ""), act: () => { playList(list, from + k, ctx, title); tmSay(`играет: ${t.title}`, "ok"); } }));
-  if (from + 40 < list.length) items.push({ t: "ещё…", s: `(${list.length - from - 40})`, act: () => tmTracks(title, list, ctx, from + 40) });
-  tmShow({ title: `${title} · ${list.length} ${plural(list.length)}`, note: list.length ? "выбери номер — трек включится" : "пусто", items });
-}
-function tmHome(push = true) {
-  TM.stack = [];
-  const srcs = ["ya", "sc", "vk"].filter(has).map(s => SRC_NAME[s]);
-  const t = cur();
-  TM.scr = null;
-  tmShow({
-    title: "HUM — главное меню",
-    note: srcs.length ? `<span class="tm-d">подключено: ${esc(srcs.join(", "))}</span>` : `<span class="tm-warn">! ни один сервис не подключён — пункт 6</span>`,
-    items: [
-      { t: "Мой эфир", s: "бесконечная музыка под твой вкус", act: tmWave },
-      { t: "Любимое", s: "твои лайки", act: tmLikes },
-      { t: "Поиск", s: "найти трек по названию", act: tmSearchAsk },
-      { t: "Эфиры по настроению", s: "спокойное, бодрое, фокус…", act: tmStations },
-      { t: "Сейчас играет", s: t ? `${tmCut(t.title, 26)}` : "ничего", act: tmNow },
-      { t: "Аккаунты", s: "Яндекс, SoundCloud, ВК", act: () => { tmSay("открыл профиль"); openAccounts(); } },
-      { t: "Тема оформления", s: "вернуть обычный HUM", act: tmThemes },
-    ],
-  }, false);
-}
-function tmWave() {
-  const src = anySrc();
-  if (!src && navigator.onLine) return tmSay("сначала подключи сервис: главное меню → 6", "err");
-  tmSay(`запускаю «Мой эфир»…`, "dim"); playMyWave(src);
-}
-function tmLikes() {
-  if (!["ya", "sc", "vk"].some(has)) return tmSay("лайков нет: подключи сервис (главное меню → 6)", "err");
-  if (lib.loading && !lib.liked.length) return tmSay("лайки ещё загружаются, попробуй через пару секунд", "dim");
-  tmTracks("Любимое", lib.liked, "likes");
-}
-function tmSearchAsk() {
-  tmShow({ title: "Поиск", note: `напиши название трека или артиста и нажми Enter<br><span class="tm-d">ищу в: ${esc(SRC_NAME[anySrc()] || "—")}</span>`, items: [], ask: "что найти?", search: true });
-  TM.inp.focus();
-}
-async function tmSearch(q) {
-  const src = anySrc();
-  if (!src) return tmSay("сначала подключи сервис: главное меню → 6", "err");
-  if (q.length < 2) return tmSay("слишком короткий запрос", "err");
-  tmSay(`ищу «${q}»…`, "dim");
-  try {
-    let list;
-    if (src === "vk") list = ((await vk("audio.search", { q, count: 60, auto_complete: 1 }))?.items || []).map(vkTrack).filter(Boolean);
-    else if (src === "ya") list = ((await ya(`search?text=${encodeURIComponent(q)}&type=track&page=0&nocorrect=false`))?.tracks?.results || []).map(yaTrack).filter(Boolean);
-    else list = ((await sc(`search/tracks?q=${encodeURIComponent(q)}&limit=40`)).collection || []).map(scTrack).filter(Boolean);
-    saveQuery(q); tmSay("");
-    if (TM.scr?.search) TM.scr = TM.stack.pop() || null;
-    tmTracks(`Поиск «${q}»`, list, "search");
-  } catch (e) { tmSay("поиск не удался: " + e.message, "err"); }
-}
-function tmStations() {
-  if (!has("ya")) return tmSay("эфиры по настроению есть только в Яндексе (главное меню → 6)", "err");
-  tmShow({ title: "Эфиры", note: "выбери, что включить", items: STATIONS.map(st => ({ t: st.t, s: "— " + st.d, act: () => { tmSay(`запускаю «${st.t}»…`, "dim"); playStation(st); } })) });
-}
-function tmNow() {
-  const t = cur();
-  if (!t) return tmSay("ничего не играет. Главное меню → 1", "dim");
-  tmShow({
-    title: "Сейчас играет",
-    note: `${esc(t.title)}<br><span class="tm-d">артист: ${esc(t.artist)}${t.album ? `<br>альбом: ${esc(t.album)}${t.year ? ` (${t.year})` : ""}` : ""}<br>откуда: ${esc(SRC_NAME[t.src] || t.src)} · ${esc(P.title || "")}</span>`,
-    items: [
-      { t: isLiked(t) ? "Убрать из любимого" : "В любимое", act: async () => { await toggleLike(t); tmSay(isLiked(t) ? "добавлено в любимое" : "убрано из любимого", "ok"); TM.stack.length && tmBack(); tmNow(); } },
-      { t: "Текст песни", act: tmLyrics },
-      { t: "Что дальше", act: tmQueue },
-      { t: "Не нравится", s: "пропустить и больше не показывать", act: () => { dislike(); tmSay("больше не покажу", "dim"); } },
-      { t: P.repeat ? "Повтор трека: выкл" : "Повтор трека: вкл", act: () => { P.repeat = !P.repeat; audio.loop = P.repeat; renderPlayer(); tmSay(P.repeat ? "повтор включён" : "повтор выключен", "ok"); tmBack(); tmNow(); } },
-    ],
-  });
-}
-function tmQueue() {
-  const rest = P.queue.slice(P.i + 1, P.i + 31);
-  if (!rest.length) return tmSay(isWave() ? "эфир подгрузит следующие треки сам" : "дальше ничего нет", "dim");
-  tmShow({ title: `Дальше · ${P.title || "очередь"}`, items: rest.map((t, k) => ({ t: tmCut(t.title, 48), s: "— " + tmCut(t.artist, 30), act: () => go(P.i + 1 + k) })) });
-}
-async function tmLyrics() {
-  const t = cur();
-  if (!t) return tmSay("ничего не играет", "err");
-  if (t.src !== "ya" || !t.hasLyrics) return tmSay("для этого трека текста нет", "err");
-  tmSay("загружаю текст…", "dim");
-  try {
-    const r = await withTimeout(api(`/api/ya-lyrics?id=${encodeURIComponent(t.id)}&synced=1`), 12000, "timeout");
-    const lines = (r?.text || "").replace(/\r/g, "").split("\n").map(l => l.replace(/\[[^\]]*\]/g, "").trim());
-    if (!lines.join("")) return tmSay("текста нет", "err");
-    tmSay("");
-    tmShow({ title: `Текст · ${t.title}`, note: `<div class="tm-lyr">${lines.map(l => esc(l) || "&nbsp;").join("<br>")}</div>`, items: [] });
-  } catch { tmSay("текст не загрузился", "err"); }
-}
-function tmThemes() {
-  const set = v => { S.look.skin = v; saveS(); applyLook(); };
-  tmShow({ title: "Тема оформления", note: "сейчас: Терминал", items: [
-    { t: "Эфир", s: "обычный HUM", act: () => set("hum") },
-    { t: "Обложка", s: "цвета обложки, крупно", act: () => set("cover") },
-    { t: "Старый плеер", s: "металл и ЖК-экран", act: () => set("retro") },
-    { t: "Остальные настройки", act: () => { renderLook(); openSheet($("#look")); } },
-  ] });
-}
-// typed text: a number picks, a known word runs, anything else is a search
-const TM_WORDS = { next: () => cur() && next(), n: () => cur() && next(), "дальше": () => cur() && next(), prev: () => cur() && prev(), "назад": () => tmBack(),
-  pause: () => playing() && audio.pause(), "пауза": () => playing() && audio.pause(), play: () => toggle(), p: () => toggle(), "играть": () => toggle(),
-  like: () => cur() && toggleLike(cur()), "лайк": () => cur() && toggleLike(cur()), menu: () => tmHome(), "меню": () => tmHome(), back: () => tmBack(), q: () => tmBack(),
-  wave: tmWave, "эфир": tmWave, likes: tmLikes, "любимое": tmLikes, lyrics: tmLyrics, "текст": tmLyrics, np: tmNow,
-  help: () => tmSay("цифра — выбрать пункт, 0 — назад, любой текст — поиск. Ещё: next, pause, like, menu", "dim") };
-function tmEnter(line) {
-  line = line.trim().replace(/^\//, "");
-  if (!line) return;
-  if (TM.hist[0] !== line) { TM.hist.unshift(line); TM.hist.length = Math.min(TM.hist.length, 60); store.set("thist", TM.hist); }
-  TM.hi = -1;
-  unlock();
-  if (/^\d+$/.test(line)) return +line === 0 ? tmBack() : tmPick(+line - 1);
-  const [w, ...rest] = line.split(/\s+/), f = TM_WORDS[w.toLowerCase()];
-  if (f && !rest.length && !TM.scr?.search) return f();
-  if (/^(search|поиск|s)$/i.test(w) && rest.length) return tmSearch(rest.join(" "));
-  return tmSearch(line);
-}
-// the status block: what plays, a text progress bar, the time
-function tmTick() {
-  if (!TM.on) return;
-  const t = cur();
-  const cols = Math.max(10, Math.floor((TM.np.clientWidth || 300) / 7.9) - 14);
-  let html;
-  if (!t) html = `<div class="tm-d">[ стоп ] выбери «Мой эфир» в меню</div>`;
-  else {
-    const d = audio.duration > 1 && isFinite(audio.duration) ? audio.duration : (t.dur || 0) / 1000, p = d ? Math.min(1, audio.currentTime / d) : 0, f = Math.round(p * cols);
-    html = `<div class="tm-np-t">${P.busy ? "..." : playing() ? "&gt;" : "||"} ${esc(tmCut(t.title, 60))} <span class="tm-d">— ${esc(tmCut(t.artist, 40))}</span>${isLiked(t) ? " *" : ""}</div>
-      <div><span class="tm-bar-p">[${"#".repeat(f)}${"·".repeat(cols - f)}]</span> ${fmt(audio.currentTime * 1000)} / ${fmt(d * 1000)}</div>`;
-  }
-  if (html !== TM.npHtml) { TM.npHtml = html; TM.np.innerHTML = html; }
-  const k = $("#tmPlay"); if (k) k.textContent = playing() ? "[ пауза ]" : "[ играть ]";
-  const lk = $("#tmLike"); if (lk) lk.textContent = t && isLiked(t) ? "[ * ]" : "[ лайк ]";
-  if (t?.key !== TM.key) { TM.key = t?.key; if (TM.scr?.title === "HUM — главное меню") tmHome(); }
-  const c = $("#tmClock"); if (c) c.textContent = new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-}
-function termBuild() {
-  const el = document.createElement("section");
-  el.id = "term"; el.hidden = true; el.setAttribute("aria-label", "HUM: терминал");
-  el.innerHTML = `<div class="tm-top"><span>hum — музыка</span><span id="tmClock"></span></div>
-    <div class="tm-body" id="tmBody"></div>
-    <div class="tm-msg" id="tmMsg" role="status" aria-live="polite"></div>
-    <div class="tm-np" id="tmNp"></div>
-    <div class="tm-keys"><button data-k="prev">[ &lt;&lt; ]</button><button data-k="play" id="tmPlay">[ играть ]</button><button data-k="next">[ &gt;&gt; ]</button><button data-k="like" id="tmLike">[ лайк ]</button><button data-k="menu">[ меню ]</button></div>
-    <form class="tm-in" id="tmForm"><label for="tmInp" class="tm-ps">&gt;</label><input id="tmInp" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></form>`;
-  document.body.appendChild(el);
-  TM.el = el; TM.body = $("#tmBody"); TM.inp = $("#tmInp"); TM.np = $("#tmNp"); TM.msg = $("#tmMsg");
-  $("#tmForm").addEventListener("submit", e => { e.preventDefault(); const v = TM.inp.value; TM.inp.value = ""; tmEnter(v); });
-  TM.inp.addEventListener("keydown", e => {
-    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-      e.preventDefault();
-      TM.hi = Math.max(-1, Math.min(TM.hist.length - 1, TM.hi + (e.key === "ArrowUp" ? 1 : -1)));
-      TM.inp.value = TM.hi < 0 ? "" : TM.hist[TM.hi];
-    } else if (e.key === "Escape") tmBack();
-  });
-  el.addEventListener("click", e => {
-    const it = e.target.closest("[data-i]");
-    if (it) return tmPick(it.dataset.i === "back" ? "back" : +it.dataset.i);
-    const k = e.target.closest("[data-k]")?.dataset.k;
-    if (!k) return;
-    unlock();
-    if (k === "prev") { if (cur()) prev(); }
-    else if (k === "next") { if (cur()) next(); }
-    else if (k === "play") toggle();
-    else if (k === "like") { const t = cur(); if (t) toggleLike(t).then(() => tmSay(isLiked(t) ? "добавлено в любимое" : "убрано из любимого", "ok")); else tmSay("ничего не играет", "dim"); }
-    else if (k === "menu") tmHome();
-    tmTick();
-  });
-}
-function termSync() {
-  const on = skin() === "term";
-  if (on && !TM.el) termBuild();
-  if (!TM.el) return;
-  TM.on = on; TM.el.hidden = !on;
-  document.body.classList.toggle("term-on", on);
-  clearInterval(TM.timer);
-  if (on) {
-    if (playerOpen) closePlayer();
-    if (openSheetEl === $("#look")) closeSheet();
-    tmHome(); tmSay("");
-    TM.key = cur()?.key;
-    TM.timer = setInterval(tmTick, 500); tmTick();
-  }
-}
-window.__termSync = termSync;
-termSync();
+if (location.hostname === "localhost" || location.hostname === "127.0.0.1") window.__hum = { P, setLyrics, openPlayer, closePlayer, renderPlayer, go, get morphing() { return plMorphing; }, get open() { return playerOpen; }, WAVE_OPEN, WAVE_CLOSE, plScroll, get tab() { return S.tab; }, barVals };

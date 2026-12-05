@@ -1107,7 +1107,6 @@ html[data-skin="retro"] .player .pl-ctx { color: #fff !important; font-weight: 8
 html[data-skin="retro"] .pl-card { background: #0f1a10 !important; border-radius: 12px !important; box-shadow: inset 0 3px 12px rgba(0,0,0,.7), 0 0 0 4px #e4e6ea, 0 0 0 5px #6f747d !important; color: #7dff6a; font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
 html[data-skin="retro"] .pl-card .pill { background: transparent; color: #7dff6a; box-shadow: inset 0 0 0 1px rgba(125,255,106,.4); }
 html[data-skin="retro"] .pl-card button.pill.on { background: #7dff6a; color: #0f1a10; }
-html[data-skin="retro"] .pl-card .pl-stage canvas { filter: grayscale(1) sepia(1) hue-rotate(60deg) saturate(4); }
 html[data-skin="retro"] .pl-card .pl-cover { box-shadow: 0 0 0 2px rgba(125,255,106,.5) !important; }
 html[data-skin="retro"] .pl-card .pl-cover .cv { filter: grayscale(.4) contrast(1.1); }
 html[data-skin="retro"] .pl-card .pl-titles .t { color: #7dff6a; text-transform: uppercase; letter-spacing: .02em; font-size: clamp(18px, 5.6vw, 24px); text-shadow: 0 0 10px rgba(125,255,106,.6); }
@@ -1127,36 +1126,29 @@ html[data-skin="retro"] .player .pl-tools { background: #b4b8bf !important; bord
 html[data-skin="retro"] .player .pl-tools .cb { color: #2a2d33 !important; } html[data-skin="retro"] .player .pl-tools .cb.on { color: #24386b !important; }
 html[data-skin="retro"] .toast, html[data-skin="retro"] .act-toast { background: #e4e6ea; color: #1d1f24; box-shadow: 0 0 0 1px #6f747d, 0 8px 20px -8px rgba(0,0,0,.4); }
 
-/* ================================================================== v50: «Терминал» is a text-mode app: #term replaces the whole UI */
-body.term-on #app, body.term-on #player, body.term-on #artist, body.term-on .capsule, body.term-on .nebula-bg { display: none !important; }
-#term { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: 15; display: flex; flex-direction: column; max-width: 760px; margin: 0 auto;
-  background: #020604; color: #b6ffd2; font: 14px/1.55 "SF Mono", ui-monospace, Menlo, Consolas, "Roboto Mono", monospace;
-  padding: calc(var(--safe-t) + 6px) 14px calc(var(--safe-b) + 8px); box-sizing: border-box; }
-#term[hidden] { display: none !important; }
-#term button { font: inherit; color: inherit; text-align: left; border-radius: 0 !important; -webkit-user-select: none; user-select: none; }
-#term .tm-top { display: flex; justify-content: space-between; color: #020604; background: #3dff8a; padding: 2px 10px; font-weight: 700; margin: 0 -6px; }
-#term .tm-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: none; padding: 14px 0 8px; }
-#term .tm-body::-webkit-scrollbar { display: none; }
-#term .tm-h { color: #d8ffe6; font-weight: 700; padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid #1b4a2c; }
-#term .tm-note { margin: 0 0 12px; }
-#term .tm-it { display: block; width: 100%; padding: 9px 4px; margin: 0 -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: content-box; }
-#term .tm-it:active { background: #3dff8a; color: #020604; }
-#term .tm-it:active .tm-d, #term .tm-it:active .tm-n { color: #020604; }
-#term .tm-n { color: #3dff8a; white-space: pre; }
-#term .tm-tt { color: #d8ffe6; }
-#term .tm-d { color: #4fbf7a; }
-#term .tm-warn { color: #ffcf5a; }
-#term .tm-lyr { color: #d8ffe6; line-height: 1.7; }
-#term .tm-msg { min-height: 1.55em; color: #4fbf7a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#term .tm-msg.ok { color: #3dff8a; } #term .tm-msg.err { color: #ff6b6b; }
-#term .tm-np { border-top: 1px solid #1b4a2c; padding: 8px 0 4px; white-space: nowrap; overflow: hidden; }
-#term .tm-np > div { overflow: hidden; text-overflow: ellipsis; }
-#term .tm-np-t { color: #d8ffe6; }
-#term .tm-bar-p { color: #3dff8a; }
-#term .tm-keys { display: flex; justify-content: space-between; gap: 4px; padding: 2px 0 6px; border-bottom: 1px solid #1b4a2c; }
-#term .tm-keys button { color: #3dff8a; padding: 8px 0; white-space: nowrap; }
-#term .tm-keys button:active { background: #3dff8a; color: #020604; }
-#term .tm-in { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
-#term .tm-in input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #d8ffe6; font: inherit; font-size: 16px; caret-color: #3dff8a; padding: 6px 0; border-radius: 0; -webkit-appearance: none; }
-#term .tm-in input::placeholder { color: #2f8a52; }
-#term .tm-ps { color: #3dff8a; font-weight: 700; }
+/* ================================================================== v51: «Терминал» and «Старый плеер»: the cover sits on top, the 8-bit equalizer fills the stage under it */
+html[data-skin="term"] .pl-card .pl-stage, html[data-skin="retro"] .pl-card .pl-stage { place-items: start center; padding-top: 10px; }
+html[data-skin="term"] .pl-card .pl-cover, html[data-skin="retro"] .pl-card .pl-cover { width: min(46vw, 24vh, 200px); scale: 1 !important; }
+html[data-skin="term"] .pl-card .pl-cover .cv { image-rendering: pixelated; }
+/* terminal: no pictograms anywhere — every button is a word in brackets */
+html[data-skin="term"] .player .controls svg, html[data-skin="term"] .player .pl-tools svg, html[data-skin="term"] .cp-tabs .tab svg,
+html[data-skin="term"] #miniPlay svg, html[data-skin="term"] .top .glassbtn svg, html[data-skin="term"] #plClose svg { display: none; }
+html[data-skin="term"] .player .controls .cb.big::after, html[data-skin="term"] .player .controls .play::after, html[data-skin="term"] .player .pl-tools .cb::after,
+html[data-skin="term"] #miniPlay::after, html[data-skin="term"] .top .glassbtn::after, html[data-skin="term"] #plClose::after { font: 700 14px/1 var(--font); white-space: nowrap; }
+html[data-skin="term"] #plPrev::after { content: "<<"; } html[data-skin="term"] #plNext::after { content: ">>"; }
+html[data-skin="term"] #plPlay::after, html[data-skin="term"] #miniPlay::after { content: "|>"; font-size: 20px; }
+html[data-skin="term"] #plPlay[data-icon="pause"]::after, html[data-skin="term"] #miniPlay[data-icon="pause"]::after { content: "||"; }
+html[data-skin="term"] #miniPlay::after { font-size: 14px; }
+html[data-skin="term"] .player .controls .cb.big, html[data-skin="term"] .player .controls .play { width: 68px !important; height: 52px !important; }
+html[data-skin="term"] .player .pl-tools .cb { width: auto; padding: 0 7px; font-size: 12px; }
+html[data-skin="term"] #plLike::after { content: "like"; } html[data-skin="term"] #plLike[data-icon="heart-fill"]::after { content: "*liked"; }
+html[data-skin="term"] #lyricsBtn::after { content: "text"; } html[data-skin="term"] #plVibe::after { content: "vibe"; }
+html[data-skin="term"] #plRepeat::after { content: "loop"; } html[data-skin="term"] #plLeft::after { content: "skip"; } html[data-skin="term"] #plSave::after { content: "save"; }
+html[data-skin="term"] #plClose::after { content: "[x]"; } html[data-skin="term"] #devicesBtn::after { content: "out"; } html[data-skin="term"] #lookBtn::after { content: "cfg"; }
+html[data-skin="term"] .top .glassbtn { width: auto !important; padding: 0 10px; font-size: 13px; }
+html[data-skin="term"] .cp-tabs .tab span::before { content: "["; } html[data-skin="term"] .cp-tabs .tab span::after { content: "]"; }
+html[data-skin="term"] .cp-tabs .tab span { font-size: 13px; }
+html[data-skin="term"] .player .pl-ctx::before { content: "> "; }
+html[data-skin="term"] .pl-card .times span:first-child::before { content: "[ "; } html[data-skin="term"] .pl-card .times span:last-child::after { content: " ]"; }
+html[data-skin="term"] .pl-card .pl-titles .t::after { content: "_"; animation: tmBlink 1s steps(1) infinite; color: #3dff8a; }
+@keyframes tmBlink { 50% { opacity: 0; } }

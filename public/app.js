@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "51";
+const VERSION = "52";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -1532,7 +1532,7 @@ function renderHome() {
   const src = S.source;
   const connected = has(src);
   // v24: with Яндекс connected the home is the deck of stations
-  if (src === "ya" && connected) { renderDeck(el); return; }
+  if (src === "ya" && connected) { if (skin() === "term") renderTuner(el); else renderDeck(el); return; }
   el.classList.remove("deckmode");
   const moodTabs = src === "ya" && connected
     ? `<div class="moodtabs">${[["mywave", "Любое"], ...MIXES.filter(m => m.group === "Настроение" && m.id !== "custom").map(m => [m.id, m.title])]
@@ -1580,6 +1580,7 @@ function renderHome() {
 // cheap: only flips classes and text, so the hero canvas and scroll position survive
 function updateHome() {
   if ($("#dkStage")) updateDeck();
+  if ($("#tnName")) updateTuner();
   const sub = $("#heroSub");
   if (!sub) return;
   queueMicrotask(paintHome);
@@ -2351,6 +2352,7 @@ function openPlayer() {
   renderPlayer(); onTime();
   pl.classList.add("open");
   void pl.offsetWidth;
+  if (skin() === "term") { pl.style.opacity = ""; pl.style.transition = ""; pl.animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 360, easing: "steps(9, end)" }); return; }
   plMorph(true, 0, fromGlass);
 }
 function closePlayer() {
@@ -2362,6 +2364,11 @@ function closePlayer() {
   plInStop();
   pl.style.transition = "none";
   pl.classList.remove("open");
+  if (skin() === "term") {
+    const a = pl.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(100%)" }], { duration: 300, easing: "steps(8, end)", fill: "forwards" });
+    a.onfinish = () => { if (playerOpen) return; a.cancel(); pl.hidden = true; pl.classList.remove("drag"); pl.style.transform = ""; pl.style.transition = ""; plScroll.closed(); };
+    return;
+  }
   plMorph(false, dy);
 }
 
@@ -3267,7 +3274,7 @@ $("#lookBody").addEventListener("click", e => {
   else if (k === "spin") S.look.spin = !S.look.spin;
   else if (k === "motion") S.look.motion = S.look.motion === "reduced" ? "full" : "reduced";
   else if (k === "vizAmt") S.look.vizAmt = +v;
-  else if (k === "skin") { if (S.look.skin === v) return; S.look.skin = v; if (isStandalone() && !window.HUM_APP) toast("Полоса с часами сменит цвет, когда HUM перезапустится"); }
+  else if (k === "skin") { if (S.look.skin === v) return; S.look.skin = v; setTimeout(renderHome, 0); if (isStandalone() && !window.HUM_APP) toast("Полоса с часами сменит цвет, когда HUM перезапустится"); }
   else S.look[k] = v;
   saveS(); applyLook(); renderLook(); placeBlob();
 });
@@ -3735,4 +3742,63 @@ function nativeLike() {
 }
 
 // local testing only (wrangler dev): lets the dev tools drive the player without an account
-if (location.hostname === "localhost" || location.hostname === "127.0.0.1") window.__hum = { P, setLyrics, openPlayer, closePlayer, renderPlayer, go, get morphing() { return plMorphing; }, get open() { return playerOpen; }, WAVE_OPEN, WAVE_CLOSE, plScroll, get tab() { return S.tab; }, barVals };
+if (location.hostname === "localhost" || location.hostname === "127.0.0.1") window.__hum = { P, setLyrics, openPlayer, closePlayer, renderPlayer, go, get morphing() { return plMorphing; }, get open() { return playerOpen; }, WAVE_OPEN, WAVE_CLOSE, plScroll, get tab() { return S.tab; }, barVals, renderTuner };
+
+// ================================================================== v52: «Терминал» home — the stations are an FM radio
+// A dial with ticks and a needle, the station name in big pixel type, an 8-bit level meter and one button.
+// < > (or a swipe across the dial) tunes to the next station; the needle jumps in steps.
+function renderTuner(el) {
+  el.classList.add("deckmode");
+  el.innerHTML = `<div class="deck tuner">
+    <div class="dk-head"><div class="dk-tt"><div class="kick">~/эфир</div><div class="dk-title">Радио</div></div>
+      <span class="dk-count" id="dkCount"></span>
+      <button class="dk-tune" data-act="deck-tune">tune</button></div>
+    <div class="tn-box">
+      <div class="tn-top"><span>HUM-FM</span><span id="tnBand">ЯНДЕКС · STEREO</span></div>
+      <div class="tn-dial" id="tnDial"><div class="tn-ticks" aria-hidden="true"></div><div class="tn-needle" id="tnNeedle"></div></div>
+      <div class="tn-row">
+        <button class="tn-k" data-tn="-1" aria-label="Предыдущий эфир">&lt;</button>
+        <div class="tn-mid"><div class="tn-name" id="tnName"></div><div class="tn-sub" id="tnSub"></div></div>
+        <button class="tn-k" data-tn="1" aria-label="Следующий эфир">&gt;</button>
+      </div>
+      <div class="tn-eq" id="tnEq" aria-hidden="true">${Array.from({ length: 24 }, (_, k) => `<i style="animation-delay:${(-((k * 37) % 120) / 100).toFixed(2)}s"></i>`).join("")}</div>
+      <button class="tn-go" data-tn="go" id="tnGo">[ ВКЛЮЧИТЬ ]</button>
+    </div>
+    <div class="tn-desc" id="tnDesc"></div>
+    <div class="dk-hint">листай &lt; &gt; или смахни шкалу, как ручку настройки</div>
+  </div>`;
+  updateTuner();
+}
+function updateTuner() {
+  const list = deckList(), n = list.length;
+  if (!n) return;
+  DECK.i = ((DECK.i % n) + n) % n;
+  const s = list[DECK.i], on = stPlaying(s) && playing();
+  $("#tnName").textContent = s.t.toUpperCase();
+  $("#tnSub").textContent = `${(88 + (DECK.i + 0.5) * 20 / n).toFixed(1)} FM · ${s.tp.toLowerCase()}`;
+  $("#tnDesc").textContent = s.d;
+  $("#tnNeedle").style.left = ((DECK.i + 0.5) / n * 100).toFixed(2) + "%";
+  $("#tnGo").textContent = on ? "[ ПАУЗА ]" : stPlaying(s) && cur() ? "[ ПРОДОЛЖИТЬ ]" : "[ ВКЛЮЧИТЬ ]";
+  $("#tnEq").classList.toggle("on", on);
+  const cnt = $("#dkCount"); if (cnt) cnt.textContent = `${DECK.i + 1} / ${n}`;
+  if (S.look.accent === "mood") paintAccent();
+}
+function tuneBy(d) { DECK.i += d; saveDeck(); updateTuner(); }
+$("#page-wave").addEventListener("click", e => {
+  const b = e.target.closest("[data-tn]");
+  if (!b) return;
+  if (b.dataset.tn === "go") { const s = deckList()[DECK.i]; if (s) playStation(s); setTimeout(updateTuner, 60); }
+  else tuneBy(+b.dataset.tn);
+});
+// a swipe across the dial turns the knob: one station per 44px
+{
+  let x0 = null, moved = 0;
+  $("#page-wave").addEventListener("pointerdown", e => { if (e.target.closest("#tnDial, .tn-mid")) { x0 = e.clientX; moved = 0; } });
+  window.addEventListener("pointermove", e => {
+    if (x0 == null) return;
+    const steps = Math.trunc((e.clientX - x0) / 44);
+    if (steps !== moved) { tuneBy(steps - moved); moved = steps; }
+  });
+  window.addEventListener("pointerup", () => { x0 = null; });
+  window.addEventListener("pointercancel", () => { x0 = null; });
+}

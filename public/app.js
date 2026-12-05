@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const plural = n => n % 10 === 1 && n % 100 !== 11 ? "трек" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "трека" : "треков";
-const VERSION = "53";
+const VERSION = "54";
 
 // ================================================================== storage
 // Tokens are kept twice (localStorage and a first-party cookie), so a home-screen app that loses one
@@ -3219,7 +3219,7 @@ function renderLook() {
   const bgs = BGS.map(([v, name, hex]) => [v, name, { style: `background:${hex || "linear-gradient(135deg,#3a1d14,#0d1322 55%,#0e1812)"};box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)` }]);
   const sk = skin();
   const SKINS = [["hum", "Эфир", "Наш HUM: карта колоды, свечение обложки, жидкое стекло."], ["term", "Терминал", "Чёрный экран, зелёный моноширинный шрифт и строки развёртки."],
-    ["cover", "Обложка", "Фон из размытых цветов обложки, белый текст, крупная квадратная обложка."], ["retro", "Старый плеер", "Металлический корпус, ЖК-экран и выпуклые кнопки."]];
+    ["cover", "Жидкий неон", "Неон из цветов обложки под живым жидким стеклом: капли сливаются, перетекают и тянутся за пальцем."], ["retro", "Старый плеер", "Металлический корпус, ЖК-экран и выпуклые кнопки."]];
   $("#lookBody").innerHTML = `
     <div class="ap-sec"><div class="cap">Тема</div>
       <div class="skins">${SKINS.map(([v, name]) => `<button class="skn ${sk === v ? "on" : ""}" data-look="skin" data-v="${v}"><span class="skp skp-${v}"><i></i><b></b><em></em><u></u></span>${name}</button>`).join("")}</div>
@@ -3802,3 +3802,167 @@ $("#page-wave").addEventListener("click", e => {
   window.addEventListener("pointerup", () => { x0 = null; });
   window.addEventListener("pointercancel", () => { x0 = null; });
 }
+
+// ── «Жидкий неон» (skin "cover"): a WebGL layer under the full-screen player. Neon from the cover colours,
+// and real liquid glass under the actual buttons / cover / seek bar: it refracts the neon, splits colours at
+// the rim, drops wander between the controls and merge, and a drop follows the finger. ──
+const liq = (() => {
+  const cv = document.createElement("canvas");
+  cv.className = "liq"; cv.setAttribute("aria-hidden", "true");
+  pl.prepend(cv);
+  const gl = cv.getContext("webgl", { antialias: false, premultipliedAlpha: false, powerPreference: "high-performance" });
+  if (!gl) { cv.remove(); return null; }
+  const MAX = 16;
+  const FS = `precision highp float;
+uniform vec2 uR; uniform float uK, uT, uBT, uLvl, uKick;
+uniform vec4 uS[${MAX}]; uniform float uSr[${MAX}]; uniform int uN;
+uniform vec4 uPlay; uniform vec4 uTool; uniform vec4 uCov;
+uniform vec3 uPtr; uniform vec4 uRip; uniform vec3 c1, c2, c3;
+float smin(float a, float b, float k){ float h = clamp(.5 + .5*(b-a)/k, 0., 1.); return mix(b, a, h) - k*h*(1.-h); }
+float sdC(vec2 p, vec2 c, float r){ return length(p-c) - r; }
+float sdR(vec2 p, vec2 c, vec2 b, float r){ vec2 q = abs(p-c) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+float scene(vec2 p){
+  float t = uT;
+  vec2 w = p + vec2(sin(p.y*.034 + t*1.6), cos(p.x*.03 + t*1.3))*2.2;
+  float d = 1e4;
+  for (int i = 0; i < ${MAX}; i++){ if (i >= uN) break; vec4 s = uS[i]; d = smin(d, sdR(w, s.xy, s.zw, uSr[i]), 13.); }
+  if (uPlay.w > 0.){
+    float a = .5 + .5*sin(t*.9);
+    d = smin(d, sdC(w, vec2(mix(uPlay.x - uPlay.w*2.1, uPlay.x + uPlay.w*2.1, a), uPlay.y + uPlay.z*.6*sin(t*1.7)), 8.), 17.);
+    d = smin(d, sdC(w, vec2(uPlay.x + uPlay.w*1.5*cos(t*.6), uPlay.y - uPlay.z*1.35 + 6.*sin(t*1.3)), 6.5), 15.);
+  }
+  if (uTool.w > 0.) d = smin(d, sdC(w, vec2(mix(uTool.x, uTool.y, .5 + .5*sin(t*.8)), uTool.z + 5.*cos(t*2.)), 9.), 15.);
+  if (uCov.w > 0.){
+    float f = fract(t*.16);
+    d = smin(d, sdC(w, vec2(uCov.x + 3.*sin(t*3.), uCov.y + uCov.z*smoothstep(.05, .85, f)), 7. + 3.*sin(f*3.14)), 15.);
+  }
+  if (uPtr.z > .5) d = smin(d, sdC(w, uPtr.xy, uPtr.z), 30.);
+  return d;
+}
+vec3 bg(vec2 p){
+  float t = uBT;
+  vec2 S = uR/uK;
+  vec3 col = mix(vec3(.03, .0, .06), vec3(.0, .01, .035), p.y/S.y);
+  vec2 b1 = vec2(S.x*(.5 + .38*sin(t*.31)), S.y*(.3 + .2*cos(t*.27)));
+  vec2 b2 = vec2(S.x*(.5 + .4*cos(t*.23 + 1.)), S.y*(.72 + .18*sin(t*.29)));
+  vec2 b3 = vec2(S.x*(.5 + .42*sin(t*.19 + 3.)), S.y*(.5 + .34*sin(t*.21 + 1.)));
+  col += c1*(.36 + .2*uKick)*exp(-dot(p-b1, p-b1)/26000.);
+  col += c2*.3*exp(-dot(p-b2, p-b2)/24000.);
+  col += c3*.34*exp(-dot(p-b3, p-b3)/30000.);
+  float amp = 30. + 22.*uLvl + 18.*uKick;
+  for (int i = 0; i < 4; i++){
+    float fi = float(i);
+    float y = S.y*(.16 + fi*.235) + amp*sin(p.x*.014 + t*(.6 + fi*.13) + fi*1.7) + 16.*sin(p.x*.031 - t*.9 + fi);
+    float dd = abs(p.y - y);
+    vec3 nc = i == 0 ? c1 : (i == 1 ? c2 : (i == 2 ? c3 : c2));
+    col += nc*(1.4/(dd*.3 + 1.))*.26 + nc*smoothstep(2.6, 0., dd)*.8 + vec3(smoothstep(1.1, 0., dd)*.5);
+  }
+  vec2 g = abs(fract(p/44.) - .5)*44.;
+  col += c3*smoothstep(1., 0., min(g.x, g.y))*.06;
+  return col;
+}
+void main(){
+  vec2 p = vec2(gl_FragCoord.x, uR.y - gl_FragCoord.y)/uK;
+  if (uRip.w > 0.){
+    vec2 v = p - uRip.xy; float dl = length(v) + .001; float age = uRip.z;
+    p += v/dl*sin(dl*.11 - age*16.)*exp(-pow((dl - age*320.)/50., 2.))*exp(-age*1.4)*12.;
+  }
+  float d = scene(p);
+  vec3 tint = mix(c1, c2, .5 + .5*sin(p.y*.01 + uT));
+  vec3 col = bg(p) + tint*exp(-max(d, 0.)/10.)*.16;
+  if (d < 1.5){
+    vec2 gr = vec2(scene(p + vec2(1., 0.)) - scene(p - vec2(1., 0.)), scene(p + vec2(0., 1.)) - scene(p - vec2(0., 1.)));
+    vec2 n = normalize(gr + 1e-5);
+    float edge = 1. - clamp(-d/20., 0., 1.);
+    vec2 off = -n*pow(edge, 2.2)*38.;
+    vec3 rc = vec3(bg(p + off).r, bg(p + off*1.14).g, bg(p + off*1.3).b)*1.08 + .025;
+    vec2 Ld = normalize(vec2(-.55, -.85));
+    float sp = pow(max(dot(n, Ld), 0.), 2.)*pow(edge, 5.);
+    float sp2 = pow(max(dot(n, -Ld), 0.), 2.)*pow(edge, 7.);
+    rc += vec3(1.)*sp*.95 + tint*sp2*.8 + vec3(smoothstep(1.8, 0., abs(d + 1.2))*.35);
+    rc *= 1. - .14*smoothstep(.3, .9, edge)*(1. - sp);
+    col = mix(col, rc, smoothstep(.75, -.75, d));
+  }
+  gl_FragColor = vec4(1. - exp(-col*1.35), 1.);
+}`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn("liq", gl.getShaderInfoLog(s)); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { cv.remove(); return null; }
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const al = gl.getAttribLocation(prog, "a"); gl.enableVertexAttribArray(al); gl.vertexAttribPointer(al, 2, gl.FLOAT, false, 0, 0);
+  const U = {};
+  for (const n of ["uR", "uK", "uT", "uBT", "uLvl", "uKick", "uS", "uSr", "uN", "uPlay", "uTool", "uCov", "uPtr", "uRip", "c1", "c2", "c3"]) U[n] = gl.getUniformLocation(prog, n);
+
+  // three neon hues from the cover colour: the cover's own hue, and two far around the wheel
+  const neon = rgb => {
+    const [r, g, b] = rgb.map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = d < 0.04 ? 290 : mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    const f = H => { H = ((H % 360) + 360) % 360; const k = n => (n + H / 30) % 12, a = 1 * Math.min(.55, .45);
+      return [0, 8, 4].map(n => .55 - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))); };
+    return [f(h), f(h + 150), f(h + 250)];
+  };
+  const st = { t: 0, bt: 0, k: 1, ptr: { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, r: 0, on: false }, rip: { x: 0, y: 0, age: 9 }, cols: null };
+  const loc = e => { const r = pl.getBoundingClientRect(), sx = r.width / (pl.offsetWidth || 1); return [(e.clientX - r.left) / sx, (e.clientY - r.top) / sx]; };
+  pl.addEventListener("pointerdown", e => { if (!on()) return; const [x, y] = loc(e); Object.assign(st.ptr, { x, y, tx: x, ty: y, vx: 0, vy: 0, on: true }); }, { passive: true });
+  addEventListener("pointermove", e => { if (!st.ptr.on) return; const [x, y] = loc(e); st.ptr.tx = x; st.ptr.ty = y; }, { passive: true });
+  const up = e => { if (!st.ptr.on) return; st.ptr.on = false; const [x, y] = loc(e); Object.assign(st.rip, { x, y, age: 0 }); };
+  addEventListener("pointerup", up, { passive: true }); addEventListener("pointercancel", up, { passive: true });
+
+  const on = () => skin() === "cover" && S.look.glass !== false && playerOpen && !pl.hidden && !document.hidden;
+  const S4 = new Float32Array(MAX * 4), SR = new Float32Array(MAX);
+  let last = performance.now();
+  function tick(now){
+    requestAnimationFrame(tick);
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (!on()) return;
+    const W = pl.offsetWidth, H = pl.offsetHeight;
+    const k = Math.min(devicePixelRatio || 1, 1.6);
+    if (cv.width !== Math.round(W * k) || cv.height !== Math.round(H * k)) { cv.width = Math.round(W * k); cv.height = Math.round(H * k); }
+    const slow = S.look.motion === "reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches ? .3 : 1;
+    const play = typeof playing === "function" && playing();
+    st.t += dt * slow; st.bt += dt * slow * (play ? 1 : .25);
+    let kick = 0;
+    try { kick = typeof bandsAt === "function" ? bandsAt(audio.currentTime || 0)[3] * viz.level : 0; } catch {}
+    // where the real controls are, in the player's own pixels
+    const pr = pl.getBoundingClientRect(), sx = pr.width / (W || 1);
+    let n = 0;
+    const box = el => { if (!el || el.hidden || !el.offsetParent) return null; const r = el.getBoundingClientRect(); if (!r.width) return null;
+      return { x: (r.left - pr.left + r.width / 2) / sx, y: (r.top - pr.top + r.height / 2) / sx, w: r.width / sx, h: r.height / sx }; };
+    const add = (x, y, hw, hh, rad) => { if (n >= MAX) return; S4.set([x, y, hw, hh], n * 4); SR[n] = Math.min(rad, hw, hh); n++; };
+    const circ = (el, rr) => { const b = box(el); if (b) add(b.x, b.y, rr ?? Math.min(b.w, b.h) / 2, rr ?? Math.min(b.w, b.h) / 2, rr ?? Math.min(b.w, b.h) / 2); return b; };
+    circ($("#plClose"), 20);
+    const cov = box($("#plCover")), lyr = box($("#lyrics"));
+    const big = lyr || cov;
+    if (big) add(big.x, big.y, big.w / 2 + 9, big.h / 2 + 9, lyr ? 26 : 21);
+    const sk = box($("#seek"));
+    if (sk) { add(sk.x, sk.y, sk.w / 2 + 6, 6, 6); const f = (+$("#seek").value || 0) / 1000; add(sk.x - sk.w / 2 + sk.w * f, sk.y, 11, 11, 11); }
+    circ($("#plPrev"), 29); const pb = circ($("#plPlay"), 42); circ($("#plNext"), 29);
+    const tools = [...pl.querySelectorAll(".pl-tools .cb")].map(el => circ(el, 20)).filter(Boolean);
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.uniform2f(U.uR, cv.width, cv.height); gl.uniform1f(U.uK, cv.width / W);
+    gl.uniform1f(U.uT, st.t); gl.uniform1f(U.uBT, st.bt); gl.uniform1f(U.uLvl, viz.level); gl.uniform1f(U.uKick, Math.min(1, kick || 0));
+    gl.uniform4fv(U.uS, S4); gl.uniform1fv(U.uSr, SR); gl.uniform1i(U.uN, n);
+    gl.uniform4f(U.uPlay, pb ? pb.x : 0, pb ? pb.y : 0, 42, pb ? 42 : 0);
+    gl.uniform4f(U.uTool, tools.length > 1 ? tools[0].x : 0, tools.length > 1 ? tools[tools.length - 1].x : 0, tools.length ? tools[0].y : 0, tools.length > 1 ? 1 : 0);
+    gl.uniform4f(U.uCov, cov && !lyr ? cov.x + cov.w / 2 - 22 : 0, cov ? cov.y + cov.h / 2 + 6 : 0, 52, cov && !lyr ? 1 : 0);
+    const p = st.ptr;
+    p.vx = (p.vx + (p.tx - p.x) * .09) * .8; p.vy = (p.vy + (p.ty - p.y) * .09) * .8; p.x += p.vx; p.y += p.vy;
+    p.r += ((p.on ? 28 - Math.min(10, Math.hypot(p.vx, p.vy) * .5) : 0) - p.r) * (p.on ? .15 : .08);
+    gl.uniform3f(U.uPtr, p.x, p.y, p.r > 1 ? p.r : 0);
+    st.rip.age += dt; gl.uniform4f(U.uRip, st.rip.x, st.rip.y, st.rip.age, st.rip.age < 3 ? 1 : 0);
+    // colours follow the cover smoothly
+    const want = neon(viz.color || viz.target);
+    st.cols = st.cols ? st.cols.map((c, i) => c.map((v, j) => v + (want[i][j] - v) * .05)) : want;
+    gl.uniform3fv(U.c1, st.cols[0]); gl.uniform3fv(U.c2, st.cols[1]); gl.uniform3fv(U.c3, st.cols[2]);
+    const css = c => `rgb(${c.map(v => Math.round(v * 255)).join(",")})`;
+    pl.style.setProperty("--neon1", css(st.cols[0])); pl.style.setProperty("--neon2", css(st.cols[1]));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  requestAnimationFrame(tick);
+  return { cv };
+})();

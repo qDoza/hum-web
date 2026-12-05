@@ -969,7 +969,7 @@ html.tg .statusband { display: none; }
 .skp u { width: 14px; height: 14px; border-radius: 50%; }
 .skp-hum { background: #0D0E12; } .skp-hum i { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #8F78FF, #2A1570); } .skp-hum b, .skp-hum u { background: #f2f2f2; } .skp-hum em { background: rgba(255,255,255,.3); }
 .skp-term { background: #020604 repeating-linear-gradient(0deg, rgba(61,255,138,.06) 0 1px, transparent 1px 3px); } .skp-term i { border-radius: 1px; box-shadow: inset 0 0 0 1px #3dff8a; background: repeating-linear-gradient(0deg, rgba(61,255,138,.35) 0 2px, transparent 2px 4px); } .skp-term b, .skp-term u { background: #3dff8a; border-radius: 1px; } .skp-term em { background: rgba(61,255,138,.4); border-radius: 0; }
-.skp-cover { background: radial-gradient(circle at 20% 10%, #e2573b, transparent 60%), radial-gradient(circle at 90% 90%, #f2a65a, transparent 60%), #5a1e1a; } .skp-cover i { border-radius: 5px; background: linear-gradient(160deg, #f2a65a, #e2573b); box-shadow: 0 6px 10px -4px rgba(0,0,0,.5); } .skp-cover b { background: #fff; } .skp-cover em { background: rgba(255,255,255,.4); height: 4px; } .skp-cover u { background: #fff; border-radius: 2px; width: 10px; }
+.skp-cover { background: radial-gradient(circle at 20% 15%, rgba(255,43,214,.7), transparent 55%), radial-gradient(circle at 85% 90%, rgba(0,229,255,.6), transparent 55%), #0a0216; } .skp-cover i { border-radius: 7px; background: linear-gradient(160deg, #7a5cff, #ff2bd6); box-shadow: 0 0 0 2px rgba(255,255,255,.35), 0 0 12px #ff2bd6; } .skp-cover b { background: #fff; } .skp-cover em { background: rgba(255,255,255,.4); height: 4px; } .skp-cover u { background: #fff; border-radius: 2px; width: 10px; }
 .skp-retro { background: linear-gradient(#c9ccd2, #a9adb5); } .skp-retro i { width: 86%; height: 30px; border-radius: 4px; background: #0f1a10; box-shadow: inset 0 2px 4px rgba(0,0,0,.7); } .skp-retro b { background: #24386b; border-radius: 1px; } .skp-retro em { background: #7d828c; height: 5px; } .skp-retro u { width: 22px; height: 12px; border-radius: 3px; background: linear-gradient(#f4f5f7, #b9bdc5); box-shadow: 0 1.5px 0 #6f747d; }
 
 /* shared: the HUM card's moving lights and the tilted card under it belong to «Эфир» only */
@@ -1038,11 +1038,6 @@ html[data-skin="term"] .toast, html[data-skin="term"] .act-toast { background: #
 
 /* ---------------------------------------------------------------- 2 · Обложка */
 /* the app is tinted by the cover (applyLook writes --bg from it); the player is the cover's colours, blurred */
-html[data-skin="cover"] .player { background: #000 !important; }
-html[data-skin="cover"] .player .pl-bg { display: block !important; }
-html[data-skin="cover"] .player .glow { filter: blur(10px) saturate(1.8) brightness(.9); opacity: .9 !important; }
-html[data-skin="cover"] .player .smoke { background: rgba(0,0,0,.28) !important; }
-html[data-skin="cover"] .player::after { background: linear-gradient(rgba(0,0,0,0), #000) !important; }
 html[data-skin="cover"] .player .pl-top, html[data-skin="cover"] .player .pl-top .ib, html[data-skin="cover"] .player .pl-ctx { color: rgba(255,255,255,.85) !important; }
 html[data-skin="cover"] .pl-deck { margin-top: 2px; }
 html[data-skin="cover"] .pl-card { background: transparent !important; box-shadow: none !important; padding: 6px 14px 4px; }
@@ -1055,7 +1050,7 @@ html[data-skin="cover"] .pl-card .pl-meta { margin-top: 18px; }
 html[data-skin="cover"] .pl-card .pl-titles .t { font-size: 21px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
 html[data-skin="cover"] .pl-card .pl-titles .s { font-size: 19px; color: rgba(255,255,255,.62); margin-top: 1px; }
 html[data-skin="cover"] .pl-card .seek { margin-top: 14px; }
-html[data-skin="cover"] .pl-card .seek input::-webkit-slider-runnable-track { height: 7px; border-radius: 4px; background: linear-gradient(rgba(255,255,255,.62), rgba(255,255,255,.62)) 0/var(--p, 0%) 100% no-repeat, rgba(255,255,255,.22); }
+html[data-skin="cover"] .pl-card .seek input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--neon2, #fff), var(--neon1, #fff)) 0/var(--p, 0%) 100% no-repeat, transparent; box-shadow: 0 0 10px -1px var(--neon1, transparent); }
 html[data-skin="cover"] .pl-card .seek input::-webkit-slider-thumb { width: 7px; height: 7px; margin-top: 0; background: transparent; box-shadow: none; }
 html[data-skin="cover"] .pl-card .seek input:active::-webkit-slider-runnable-track { height: 11px; }
 html[data-skin="cover"] .pl-card .times { color: rgba(255,255,255,.55); font-size: 12px; font-weight: 600; }
@@ -1178,3 +1173,17 @@ html[data-skin="term"] .page, html[data-skin="term"] .page.active { transition-t
 html[data-skin="term"] .bsheet { animation-timing-function: steps(18, end) !important; }
 html[data-skin="term"] .tab-blob { transition-timing-function: steps(10, end) !important; }
 html[data-skin="term"] .player.stagger .pl-deck, html[data-skin="term"] .player.stagger .controls, html[data-skin="term"] .player.stagger .pl-tools { animation: none !important; }
+
+/* v54 «Жидкий неон»: the WebGL layer (.liq) draws neon + liquid glass under the real controls */
+.player > .liq { display: none; position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+html[data-skin="cover"] .player { background: radial-gradient(120% 80% at 50% 30%, #2a0638, #05010d) !important; }
+html[data-skin="cover"] body:not(.noglass) .player > .liq { display: block; }
+html[data-skin="cover"] .player .pl-bg { display: none !important; }
+html[data-skin="cover"] .player::after { display: none !important; }
+html[data-skin="cover"] .player .pl-in { position: relative; z-index: 1; }
+html[data-skin="cover"] .player .play { background: transparent !important; box-shadow: none !important; color: #fff !important; }
+html[data-skin="cover"] .player .ib, html[data-skin="cover"] .player .cb { background: transparent !important; }
+html[data-skin="cover"] .player svg { filter: drop-shadow(0 0 6px var(--neon1, #ff2bd6)) drop-shadow(0 0 1.5px rgba(255,255,255,.7)); }
+html[data-skin="cover"] .player .pl-titles .t { text-shadow: 0 0 14px var(--neon1, #ff2bd6), 0 0 2px rgba(255,255,255,.6); }
+html[data-skin="cover"] .player .pl-titles .s, html[data-skin="cover"] .player .times { text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+html[data-skin="cover"] .pl-card .pl-cover { box-shadow: 0 0 44px -8px var(--neon1, #ff2bd6), 0 20px 40px -18px rgba(0,0,0,.8) !important; }

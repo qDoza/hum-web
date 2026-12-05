@@ -1,7 +1,7 @@
 ﻿// The page itself comes from the network first (so a new version shows up on the very next launch), falling back
 // to the cache after 2.5 s or offline. Versioned files (app.js?v=N …) come from the cache. API calls always go to the network.
-const CACHE = "hum-v53";
-const SHELL = ["/", "/app.css?v=53", "/app.js?v=53", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/apple-touch-icon.png"];
+const CACHE = "hum-v54";
+const SHELL = ["/", "/app.css?v=54", "/app.js?v=54", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
